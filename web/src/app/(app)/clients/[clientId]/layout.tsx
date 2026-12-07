@@ -19,6 +19,7 @@ export default async function ClientLayout({
   const tabs = [
     ["Dashboard", ""],
     ["Actions", "/actions"],
+    ["Launch", "/launch"],
     ["Report", "/report"],
     ["Site pages", "/pages"],
     ["Leads", "/leads"],

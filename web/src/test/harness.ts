@@ -33,7 +33,7 @@ export function seedDb() {
 export function req(url: string, init: { method?: string; body?: unknown } = {}) {
   return new Request("http://localhost" + url, {
     method: init.method ?? "GET",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", origin: "http://localhost" },
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
   });
 }

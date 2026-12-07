@@ -1,3 +1,4 @@
+import { assertSameOrigin } from "@/lib/security/origin";
 import { z } from "zod";
 import { apiContext, json, readJson } from "@/lib/api";
 import { BUSINESS_TYPES } from "@/lib/metrics";
@@ -22,6 +23,8 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const blocked = assertSameOrigin(request);
+  if (blocked) return blocked;
   const a = await apiContext();
   if (a instanceof Response) return a;
   if (a.ctx.role !== "owner") return json({ error: "Only the agency owner can create clients." }, 403);

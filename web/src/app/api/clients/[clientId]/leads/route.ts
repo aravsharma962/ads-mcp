@@ -1,3 +1,4 @@
+import { assertSameOrigin } from "@/lib/security/origin";
 import { z } from "zod";
 import { apiContext, getOwnedClient, json, notFound, readJson } from "@/lib/api";
 import { eventBounds, fetchAllRows, fetchPerformance, hubFailure } from "@/lib/actions/data";
@@ -86,6 +87,8 @@ export async function GET(request: Request, { params }: Ctx) {
 const Body = z.object({ session_id: z.string().min(1).max(200), status: z.enum(LEAD_STATUSES) }).strict();
 
 export async function PUT(request: Request, { params }: Ctx) {
+  const blocked = assertSameOrigin(request);
+  if (blocked) return blocked;
   const a = await apiContext();
   if (a instanceof Response) return a;
   const client = await getOwnedClient(a.db, a.ctx.tenantId, (await params).clientId);

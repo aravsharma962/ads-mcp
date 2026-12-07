@@ -1,3 +1,4 @@
+import { assertSameOrigin } from "@/lib/security/origin";
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { apiContext, getOwnedClient, json, notFound, readJson } from "@/lib/api";
@@ -36,6 +37,8 @@ export async function GET(_req: Request, { params }: Ctx) {
 }
 
 export async function POST(request: Request, { params }: Ctx) {
+  const blocked = assertSameOrigin(request);
+  if (blocked) return blocked;
   const a = await apiContext();
   if (a instanceof Response) return a;
   const client = await getOwnedClient(a.db, a.ctx.tenantId, (await params).clientId);
@@ -112,6 +115,8 @@ export async function POST(request: Request, { params }: Ctx) {
 }
 
 export async function DELETE(request: Request, { params }: Ctx) {
+  const blocked = assertSameOrigin(request);
+  if (blocked) return blocked;
   const a = await apiContext();
   if (a instanceof Response) return a;
   const client = await getOwnedClient(a.db, a.ctx.tenantId, (await params).clientId);

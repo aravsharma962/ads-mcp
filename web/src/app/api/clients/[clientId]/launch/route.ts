@@ -1,3 +1,4 @@
+import { assertSameOrigin } from "@/lib/security/origin";
 import { apiContext, getOwnedClient, json, notFound, readJson } from "@/lib/api";
 import { LaunchBody, launch } from "@/lib/launch/launch";
 
@@ -5,6 +6,8 @@ type Ctx = { params: Promise<{ clientId: string }> };
 
 /** Owner only. Creates a PAUSED campaign or ad set through the hub builder. Nothing is ever activated here. */
 export async function POST(request: Request, { params }: Ctx) {
+  const blocked = assertSameOrigin(request);
+  if (blocked) return blocked;
   const a = await apiContext();
   if (a instanceof Response) return a;
   const client = await getOwnedClient(a.db, a.ctx.tenantId, (await params).clientId);

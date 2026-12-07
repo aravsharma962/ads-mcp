@@ -1,3 +1,4 @@
+import { assertSameOrigin } from "@/lib/security/origin";
 import { z } from "zod";
 import { apiContext, getOwnedClient, json, notFound, readJson } from "@/lib/api";
 import { BUSINESS_TYPES } from "@/lib/metrics";
@@ -10,6 +11,8 @@ const Body = z.object({ business_type: z.enum(BUSINESS_TYPES) }).strict();
 
 /** Owner changes the client's business type. Only that field can be changed here. */
 export async function PATCH(request: Request, { params }: Ctx) {
+  const blocked = assertSameOrigin(request);
+  if (blocked) return blocked;
   const a = await apiContext();
   if (a instanceof Response) return a;
   const client = await getOwnedClient(a.db, a.ctx.tenantId, (await params).clientId);

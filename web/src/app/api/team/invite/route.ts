@@ -1,3 +1,4 @@
+import { assertSameOrigin } from "@/lib/security/origin";
 import { z } from "zod";
 import { apiContext, json, readJson } from "@/lib/api";
 import { createServiceClient } from "@/lib/supabase/service";
@@ -19,6 +20,8 @@ async function findUserIdByEmail(svc: ReturnType<typeof createServiceClient>, em
 }
 
 export async function POST(request: Request) {
+  const blocked = assertSameOrigin(request);
+  if (blocked) return blocked;
   const a = await apiContext();
   if (a instanceof Response) return a;
   if (a.ctx.role !== "owner") return json({ error: "Only the agency owner can invite teammates." }, 403);

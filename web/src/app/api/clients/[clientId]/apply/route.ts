@@ -1,3 +1,4 @@
+import { assertSameOrigin } from "@/lib/security/origin";
 import { apiContext, getOwnedClient, json, notFound, readJson } from "@/lib/api";
 import { ApplyBody, applyAction, loadApplyLog } from "@/lib/actions/apply";
 import { hubFailure } from "@/lib/actions/data";
@@ -7,6 +8,8 @@ type Ctx = { params: Promise<{ clientId: string }> };
 
 /** Owner only. Body: { ad_id, action }. The verdict is recomputed here; anything else the browser sends is ignored. */
 export async function POST(request: Request, { params }: Ctx) {
+  const blocked = assertSameOrigin(request);
+  if (blocked) return blocked;
   const a = await apiContext();
   if (a instanceof Response) return a;
   const client = await getOwnedClient(a.db, a.ctx.tenantId, (await params).clientId);

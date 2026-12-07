@@ -1,3 +1,4 @@
+import { assertSameOrigin } from "@/lib/security/origin";
 import { apiContext, getOwnedClient, json, notFound, readJson } from "@/lib/api";
 import { createServiceClient } from "@/lib/supabase/service";
 import { CONVERSION_EVENTS, newSiteKey, normalizeOrigins, trackingHealth } from "@/lib/tracking";
@@ -16,6 +17,8 @@ export async function GET(_req: Request, { params }: Ctx) {
 }
 
 export async function POST(request: Request, { params }: Ctx) {
+  const blocked = assertSameOrigin(request);
+  if (blocked) return blocked;
   const a = await apiContext();
   if (a instanceof Response) return a;
   const client = await getOwnedClient(a.db, a.ctx.tenantId, (await params).clientId);
@@ -35,6 +38,8 @@ export async function POST(request: Request, { params }: Ctx) {
 }
 
 export async function PUT(request: Request, { params }: Ctx) {
+  const blocked = assertSameOrigin(request);
+  if (blocked) return blocked;
   const a = await apiContext();
   if (a instanceof Response) return a;
   const client = await getOwnedClient(a.db, a.ctx.tenantId, (await params).clientId);

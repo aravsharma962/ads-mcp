@@ -1,3 +1,4 @@
+import { assertSameOrigin } from "@/lib/security/origin";
 import { z } from "zod";
 import { apiContext, getOwnedClient, json, notFound, readJson, UUID_RE } from "@/lib/api";
 import { createServiceClient } from "@/lib/supabase/service";
@@ -31,6 +32,8 @@ export async function GET(request: Request, { params }: Ctx) {
 const Create = z.object({ title: z.string().trim().max(120).optional() });
 
 export async function POST(request: Request, { params }: Ctx) {
+  const blocked = assertSameOrigin(request);
+  if (blocked) return blocked;
   const a = await apiContext();
   if (a instanceof Response) return a;
   const client = await getOwnedClient(a.db, a.ctx.tenantId, (await params).clientId);

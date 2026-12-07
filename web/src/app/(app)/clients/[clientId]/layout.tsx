@@ -20,6 +20,7 @@ export default async function ClientLayout({
     ["Dashboard", ""],
     ["Actions", "/actions"],
     ["Launch", "/launch"],
+    ["Autopilot", "/autopilot"],
     ["Report", "/report"],
     ["Site pages", "/pages"],
     ["Leads", "/leads"],

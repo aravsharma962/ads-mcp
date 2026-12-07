@@ -18,6 +18,20 @@ const Account = z.string().trim().min(1).max(64).transform((v, ctx) => {
 });
 const Name = z.string().trim().min(1).max(200);
 
+export const CTAS = ["LEARN_MORE", "SHOP_NOW", "SIGN_UP", "CONTACT_US", "GET_QUOTE", "ORDER_NOW"] as const;
+
+/** https only, no credentials, no local or private hosts (the builder fetches the image URL server side). */
+export function safeHttpsUrl(v: string): boolean {
+  let u: URL;
+  try { u = new URL(v); } catch { return false; }
+  if (u.protocol !== "https:" || u.username || u.password) return false;
+  const h = u.hostname.toLowerCase();
+  if (!h.includes(".") || h === "localhost" || h.endsWith(".localhost") || h.endsWith(".local") || h.endsWith(".internal")) return false;
+  if (/^[\d.]+$/.test(h) || h.includes(":") || h.startsWith("[")) return false;
+  return true;
+}
+const HttpsUrl = z.string().trim().max(2000).refine(safeHttpsUrl, { message: "must be a public https link" });
+
 export const LaunchBody = z.discriminatedUnion("step", [
   z.object({ step: z.literal("campaign"), account: Account, name: Name, daily_budget: z.number().positive().max(1_000_000) }),
   z.object({
@@ -26,9 +40,15 @@ export const LaunchBody = z.discriminatedUnion("step", [
     age_min: z.number().int().min(18).max(65), age_max: z.number().int().min(18).max(65),
     gender: z.enum(["all", "male", "female"]),
   }).refine((v) => v.age_max >= v.age_min, { message: "age_max must be at least age_min", path: ["age_max"] }),
+  z.object({
+    step: z.literal("ad"), account: Account, ad_set_id: z.string().regex(/^\d{5,30}$/), name: Name,
+    page_id: z.string().regex(/^\d{5,30}$/), image_url: HttpsUrl, link_url: HttpsUrl,
+    message: z.string().trim().min(1).max(500), headline: z.string().trim().min(1).max(100),
+    call_to_action_type: z.enum(CTAS),
+  }),
 ]);
 export type LaunchInput = z.infer<typeof LaunchBody>;
-export type LaunchResult = { status: number; body: { ok: true; id: string; step: string } | { error: string } };
+export type LaunchResult = { status: number; body: { ok: true; id: string; step: string; creative_id?: string } | { error: string } };
 const fail = (status: number, error: string): LaunchResult => ({ status, body: { error } });
 
 /** Hub tool names and errors are not for customers; map them to plain messages. */
@@ -58,6 +78,7 @@ export async function launch(a: { ctx: { tenantId: string }; db: SupabaseClient 
   const mine = ((data ?? []) as { external_id: string }[]).map((r) => r.external_id);
   if (!mine.includes(input.account)) return fail(404, "That ad account is not connected to this client.");
 
+  if (input.step === "ad") return launchAd(a, input);
   let tool: string;
   let args: Record<string, unknown>;
   if (input.step === "campaign") {
@@ -86,5 +107,32 @@ export async function launch(a: { ctx: { tenantId: string }; db: SupabaseClient 
     return { status: 201, body: { ok: true, id, step: input.step } };
   } catch (e) {
     return plainError(e instanceof Error ? e.message : String(e));
+  }
+}
+
+/** Two calls: creative, then the PAUSED ad. If the ad fails the creative id is shown so nothing is lost silently. */
+async function launchAd(a: { ctx: { tenantId: string } }, i: Extract<LaunchInput, { step: "ad" }>): Promise<LaunchResult> {
+  let creativeId: string | null = null;
+  try {
+    const c = await callTool(a.ctx.tenantId, "meta_build", {
+      external_id: i.account, tool: "ads_create_ad_creative",
+      arguments: {
+        name: i.name, page_id: i.page_id, image_url: i.image_url, link_url: i.link_url,
+        message: i.message, headline: i.headline, call_to_action_type: i.call_to_action_type,
+      },
+    });
+    creativeId = extractId(c?.data);
+    if (!creativeId) return fail(502, "Meta may have created the creative, but no id came back. Check Ads Manager before trying again.");
+    const r = await callTool(a.ctx.tenantId, "meta_build", {
+      external_id: i.account, tool: "ads_create_ad",
+      arguments: { name: i.name, ad_set_id: i.ad_set_id, creative_id: creativeId, status: "PAUSED" },
+    });
+    const id = extractId(r?.data);
+    if (!id) return fail(502, `The creative was made (ID ${creativeId}) but no ad id came back. Check Ads Manager before trying again.`);
+    return { status: 201, body: { ok: true, id, step: "ad", creative_id: creativeId } };
+  } catch (e) {
+    const p = plainError(e instanceof Error ? e.message : String(e));
+    if (creativeId && "error" in p.body) return fail(p.status, `${p.body.error} The creative was made (ID ${creativeId}); no ad was created.`);
+    return p;
   }
 }

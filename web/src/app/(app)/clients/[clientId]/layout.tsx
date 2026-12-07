@@ -21,6 +21,7 @@ export default async function ClientLayout({
     ["Actions", "/actions"],
     ["Launch", "/launch"],
     ["Autopilot", "/autopilot"],
+    ["Audiences", "/audiences"],
     ["Report", "/report"],
     ["Site pages", "/pages"],
     ["Leads", "/leads"],

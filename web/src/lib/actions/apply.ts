@@ -7,7 +7,7 @@ import { loadActionsData } from "./data";
 import { APPLY_ACTIONS, type ActionLogRow, type AdAction, type ApplyAction, type ApplyResponse } from "./types";
 
 type Level = ApplyResponse["level"];
-type A = { ctx: { tenantId: string; userId: string }; db: SupabaseClient };
+type A = { ctx: { tenantId: string; userId: string | null }; db: SupabaseClient };
 export type ApplyResult = { status: number; body: ApplyResponse | { error: string } };
 
 export const MAX_SCALE_PERCENT = 20;

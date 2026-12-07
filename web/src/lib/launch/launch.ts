@@ -32,14 +32,23 @@ export function safeHttpsUrl(v: string): boolean {
 }
 const HttpsUrl = z.string().trim().max(2000).refine(safeHttpsUrl, { message: "must be a public https link" });
 
+export const OBJECTIVES = ["OUTCOME_TRAFFIC", "OUTCOME_SALES", "OUTCOME_LEADS"] as const;
+type Objective = (typeof OBJECTIVES)[number];
+/** Conversion event Meta optimises for, per objective (Meta ODAX table: Sales -> Purchase, Leads -> Lead, website destination). */
+const EVENT: Record<Objective, string | null> = { OUTCOME_TRAFFIC: null, OUTCOME_SALES: "PURCHASE", OUTCOME_LEADS: "LEAD" };
+const Objective = z.enum(OBJECTIVES).default("OUTCOME_TRAFFIC");
+const PixelId = z.string().trim().regex(/^\d{5,30}$/, "pixel id must be numbers only").optional();
+const needsPixel = (v: { objective: Objective; pixel_id?: string }) => EVENT[v.objective] === null || !!v.pixel_id;
+const pixelMsg = { message: "A pixel id is required for Sales and Leads", path: ["pixel_id"] };
+
 export const LaunchBody = z.discriminatedUnion("step", [
-  z.object({ step: z.literal("campaign"), account: Account, name: Name, daily_budget: z.number().positive().max(1_000_000) }),
+  z.object({ step: z.literal("campaign"), account: Account, name: Name, daily_budget: z.number().positive().max(1_000_000), objective: Objective, pixel_id: PixelId }).refine(needsPixel, pixelMsg),
   z.object({
-    step: z.literal("adset"), account: Account, campaign_id: z.string().regex(/^\d{5,30}$/), name: Name,
+    step: z.literal("adset"), account: Account, campaign_id: z.string().regex(/^\d{5,30}$/), name: Name, objective: Objective, pixel_id: PixelId,
     countries: z.array(z.string().regex(/^[A-Z]{2}$/)).min(1).max(20),
     age_min: z.number().int().min(18).max(65), age_max: z.number().int().min(18).max(65),
     gender: z.enum(["all", "male", "female"]),
-  }).refine((v) => v.age_max >= v.age_min, { message: "age_max must be at least age_min", path: ["age_max"] }),
+  }).refine((v) => v.age_max >= v.age_min, { message: "age_max must be at least age_min", path: ["age_max"] }).refine(needsPixel, pixelMsg),
   z.object({
     step: z.literal("ad"), account: Account, ad_set_id: z.string().regex(/^\d{5,30}$/), name: Name,
     page_id: z.string().regex(/^\d{5,30}$/), image_url: HttpsUrl, link_url: HttpsUrl,
@@ -85,14 +94,18 @@ export async function launch(a: { ctx: { tenantId: string }; db: SupabaseClient 
     if (!CENTS.has((client.currency ?? "").toUpperCase())) return fail(409, `Budgets in ${client.currency || "this currency"} are not supported yet.`);
     tool = "ads_create_campaign";
     args = {
-      name: input.name, objective: "OUTCOME_TRAFFIC", status: "PAUSED", special_ad_categories: ["NONE"],
+      name: input.name, objective: input.objective, status: "PAUSED", special_ad_categories: ["NONE"],
       daily_budget: Math.round(input.daily_budget * 100),
     };
   } else {
     tool = "ads_create_ad_set";
+    const event = EVENT[input.objective];
     args = {
       campaign_id: input.campaign_id, name: input.name, status: "PAUSED",
-      destination_type: "WEBSITE", optimization_goal: "LINK_CLICKS", billing_event: "IMPRESSIONS",
+      destination_type: "WEBSITE", billing_event: "IMPRESSIONS",
+      ...(event
+        ? { optimization_goal: "OFFSITE_CONVERSIONS", promoted_object: { pixel_id: input.pixel_id, custom_event_type: event } }
+        : { optimization_goal: "LINK_CLICKS" }),
       targeting: {
         geo_locations: { countries: input.countries }, age_min: input.age_min, age_max: input.age_max,
         ...(input.gender === "all" ? {} : { genders: [input.gender === "male" ? 1 : 2] }),

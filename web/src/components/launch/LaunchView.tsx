@@ -23,6 +23,10 @@ export default function LaunchView({ clientId, isOwner }: { clientId: string; is
 
   const [cName, setCName] = useState("");
   const [budget, setBudget] = useState("");
+  const [objective, setObjective] = useState("OUTCOME_TRAFFIC");
+  const [pixelId, setPixelId] = useState("");
+  const conv = objective !== "OUTCOME_TRAFFIC";
+  const pixelOk = !conv || /^\d{5,30}$/.test(pixelId.trim());
   const [campaign, setCampaign] = useState<Done | null>(null);
   const [adset, setAdset] = useState<Done | null>(null);
   const [aName, setAName] = useState("");
@@ -46,11 +50,11 @@ export default function LaunchView({ clientId, isOwner }: { clientId: string; is
     try { await fn(); } catch (e) { setErr(e instanceof Error ? e.message : "Could not create it."); } finally { setBusy(false); }
   }
   const createCampaign = () => run(async () => {
-    setCampaign(await post(clientId, { step: "campaign", account: acc, name: cName, daily_budget: Number(budget) }));
+    setCampaign(await post(clientId, { step: "campaign", account: acc, name: cName, daily_budget: Number(budget), objective, ...(conv ? { pixel_id: pixelId.trim() } : {}) }));
   });
   const createAdset = () => run(async () => {
     setAdset(await post(clientId, {
-      step: "adset", account: acc, campaign_id: campaign?.id, name: aName,
+      step: "adset", account: acc, campaign_id: campaign?.id, name: aName, objective, ...(conv ? { pixel_id: pixelId.trim() } : {}),
       countries: countries.split(",").map((c) => c.trim().toUpperCase()).filter(Boolean),
       age_min: Number(ageMin), age_max: Number(ageMax), gender,
     }));
@@ -72,7 +76,7 @@ export default function LaunchView({ clientId, isOwner }: { clientId: string; is
   return (
     <div className="max-w-xl space-y-5">
       <p className="rounded bg-amber-50 p-3 text-sm text-amber-900">
-        Everything created here starts <b>PAUSED</b>. Nothing spends until you turn it on in Meta Ads Manager. Traffic campaigns to a website only, for now.
+        Everything created here starts <b>PAUSED</b>. Nothing spends until you turn it on in Meta Ads Manager. Website campaigns only: Traffic, Sales or Leads.
       </p>
       {err && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">{err}</p>}
       {meta.length > 1 && (
@@ -87,12 +91,25 @@ export default function LaunchView({ clientId, isOwner }: { clientId: string; is
         <label className="block text-sm">Campaign name
           <input aria-label="Campaign name" className={input} value={cName} onChange={(e) => setCName(e.target.value)} disabled={!!campaign} />
         </label>
+        <label className="block text-sm">Objective
+          <select aria-label="Objective" className={input} value={objective} onChange={(e) => setObjective(e.target.value)} disabled={!!campaign}>
+            <option value="OUTCOME_TRAFFIC">Traffic</option><option value="OUTCOME_SALES">Sales</option><option value="OUTCOME_LEADS">Leads</option>
+          </select>
+        </label>
+        {conv && (
+          <>
+            <label className="block text-sm">Pixel ID (numbers)
+              <input aria-label="Pixel ID" inputMode="numeric" className={input} value={pixelId} onChange={(e) => setPixelId(e.target.value)} disabled={!!campaign} />
+            </label>
+            <p className="text-xs text-gray-600">Your pixel must already be firing this event, otherwise Meta cannot optimise.</p>
+          </>
+        )}
         <label className="block text-sm">Daily budget ({data?.currency ?? "account currency"})
           <input aria-label="Daily budget" inputMode="decimal" className={input} value={budget} onChange={(e) => setBudget(e.target.value)} disabled={!!campaign} />
         </label>
         {campaign
           ? <p role="status" className="text-sm text-green-700">Campaign created (paused). ID {campaign.id}</p>
-          : <button type="button" onClick={createCampaign} disabled={busy || !cName.trim() || !(Number(budget) > 0)} className="rounded bg-black px-3 py-1 text-sm text-white disabled:opacity-50">
+          : <button type="button" onClick={createCampaign} disabled={busy || !cName.trim() || !(Number(budget) > 0) || !pixelOk} className="rounded bg-black px-3 py-1 text-sm text-white disabled:opacity-50">
               {busy ? "Creating..." : "Create paused campaign"}
             </button>}
       </section>

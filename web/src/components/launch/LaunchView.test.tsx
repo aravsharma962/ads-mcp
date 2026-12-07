@@ -23,7 +23,7 @@ describe("LaunchView", () => {
     fireEvent.click(screen.getByRole("button", { name: /create paused campaign/i }));
     await screen.findByText(/Campaign created \(paused\)/);
     const body1 = JSON.parse(fetchMock.mock.calls[1][1].body);
-    expect(body1).toEqual({ step: "campaign", account: "act_111", name: "Diwali", daily_budget: 500 });
+    expect(body1).toEqual({ step: "campaign", account: "act_111", name: "Diwali", daily_budget: 500, objective: "OUTCOME_TRAFFIC" });
     fireEvent.change(await screen.findByLabelText("Ad set name"), { target: { value: "India" } });
     fireEvent.click(screen.getByRole("button", { name: /create paused ad set/i }));
     await screen.findByText(/Ad set created \(paused\)/);
@@ -82,6 +82,31 @@ describe("LaunchView", () => {
     expect((btn as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByLabelText("Daily budget"), { target: { value: "50" } });
     expect((btn as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("Sales: pixel field with notice, required, and the objective is carried into the ad set step", async () => {
+    fetchMock.mockResolvedValueOnce(json(accounts))
+      .mockResolvedValueOnce(json({ ok: true, id: "120200000001", step: "campaign" }, 201))
+      .mockResolvedValueOnce(json({ ok: true, id: "120200000002", step: "adset" }, 201));
+    render(<LaunchView clientId="c1" isOwner />);
+    await screen.findByLabelText("Campaign name");
+    expect(screen.queryByLabelText("Pixel ID")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Objective"), { target: { value: "OUTCOME_SALES" } });
+    expect(screen.getByText(/pixel must already be firing this event/i)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Campaign name"), { target: { value: "S" } });
+    fireEvent.change(screen.getByLabelText("Daily budget"), { target: { value: "500" } });
+    const btn = screen.getByRole("button", { name: /create paused campaign/i }) as HTMLButtonElement;
+    expect(btn.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Pixel ID"), { target: { value: "abc" } });
+    expect(btn.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Pixel ID"), { target: { value: "123456789" } });
+    expect(btn.disabled).toBe(false);
+    fireEvent.click(btn);
+    fireEvent.change(await screen.findByLabelText("Ad set name"), { target: { value: "IN" } });
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toMatchObject({ objective: "OUTCOME_SALES", pixel_id: "123456789" });
+    fireEvent.click(screen.getByRole("button", { name: /create paused ad set/i }));
+    await screen.findByText(/Ad set created \(paused\)/);
+    expect(JSON.parse(fetchMock.mock.calls[2][1].body)).toMatchObject({ step: "adset", objective: "OUTCOME_SALES", pixel_id: "123456789" });
   });
 
   it("members see no form; no Meta account shows a hint", async () => {

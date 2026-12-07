@@ -30,6 +30,14 @@ export default function LaunchView({ clientId, isOwner }: { clientId: string; is
   const [ageMin, setAgeMin] = useState("21");
   const [ageMax, setAgeMax] = useState("45");
   const [gender, setGender] = useState("all");
+  const [ad, setAd] = useState<(Done & { creative_id?: string }) | null>(null);
+  const [adName, setAdName] = useState("");
+  const [pageId, setPageId] = useState("");
+  const [imageUrl, setImageUrl] = useState("");
+  const [linkUrl, setLinkUrl] = useState("");
+  const [message, setMessage] = useState("");
+  const [headline, setHeadline] = useState("");
+  const [cta, setCta] = useState("LEARN_MORE");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -46,6 +54,13 @@ export default function LaunchView({ clientId, isOwner }: { clientId: string; is
       countries: countries.split(",").map((c) => c.trim().toUpperCase()).filter(Boolean),
       age_min: Number(ageMin), age_max: Number(ageMax), gender,
     }));
+  });
+
+  const createAd = () => run(async () => {
+    setAd(await post(clientId, {
+      step: "ad", account: acc, ad_set_id: adset?.id, name: adName, page_id: pageId.trim(), image_url: imageUrl.trim(),
+      link_url: linkUrl.trim(), message, headline, call_to_action_type: cta,
+    }) as Done & { creative_id?: string });
   });
 
   if (loading) return <p role="status" className="text-sm text-gray-500">Loading...</p>;
@@ -100,9 +115,42 @@ export default function LaunchView({ clientId, isOwner }: { clientId: string; is
             </label>
           </div>
           {adset
-            ? <p role="status" className="text-sm text-green-700">Ad set created (paused). ID {adset.id}. Add the ad (image and text) in Meta Ads Manager, then turn it on there.</p>
+            ? <p role="status" className="text-sm text-green-700">Ad set created (paused). ID {adset.id}.</p>
             : <button type="button" onClick={createAdset} disabled={busy || !aName.trim()} className="rounded bg-black px-3 py-1 text-sm text-white disabled:opacity-50">
                 {busy ? "Creating..." : "Create paused ad set"}
+              </button>}
+        </section>
+      )}
+      {adset && (
+        <section aria-label="Step 3 ad" className="space-y-2 rounded border p-3">
+          <h2 className="font-medium">3. Ad (image and text)</h2>
+          <label className="block text-sm">Ad name
+            <input aria-label="Ad name" className={input} value={adName} onChange={(e) => setAdName(e.target.value)} disabled={!!ad} />
+          </label>
+          <label className="block text-sm">Facebook Page ID (numbers)
+            <input aria-label="Page ID" inputMode="numeric" className={input} value={pageId} onChange={(e) => setPageId(e.target.value)} disabled={!!ad} />
+          </label>
+          <label className="block text-sm">Image link (public https)
+            <input aria-label="Image URL" className={input} value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} disabled={!!ad} />
+          </label>
+          <label className="block text-sm">Website link (https)
+            <input aria-label="Website URL" className={input} value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} disabled={!!ad} />
+          </label>
+          <label className="block text-sm">Primary text (max 500)
+            <textarea aria-label="Primary text" className={input} maxLength={500} value={message} onChange={(e) => setMessage(e.target.value)} disabled={!!ad} />
+          </label>
+          <label className="block text-sm">Headline (max 100)
+            <input aria-label="Headline" className={input} maxLength={100} value={headline} onChange={(e) => setHeadline(e.target.value)} disabled={!!ad} />
+          </label>
+          <label className="block text-sm">Button
+            <select aria-label="Button" className={input} value={cta} onChange={(e) => setCta(e.target.value)} disabled={!!ad}>
+              {["LEARN_MORE", "SHOP_NOW", "SIGN_UP", "CONTACT_US", "GET_QUOTE", "ORDER_NOW"].map((c) => <option key={c} value={c}>{c.replace(/_/g, " ").toLowerCase()}</option>)}
+            </select>
+          </label>
+          {ad
+            ? <p role="status" className="text-sm text-green-700">Ad created (paused). ID {ad.id}. Review it in Meta Ads Manager, then turn it on there.</p>
+            : <button type="button" onClick={createAd} disabled={busy || !adName.trim() || !pageId.trim() || !imageUrl.trim() || !linkUrl.trim() || !message.trim() || !headline.trim()} className="rounded bg-black px-3 py-1 text-sm text-white disabled:opacity-50">
+                {busy ? "Creating..." : "Create paused ad"}
               </button>}
         </section>
       )}

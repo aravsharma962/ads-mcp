@@ -31,6 +31,37 @@ describe("LaunchView", () => {
     expect(body2).toMatchObject({ step: "adset", campaign_id: "120200000001", countries: ["IN"], age_min: 21, age_max: 45, gender: "all" });
   });
 
+  it("ad step appears only after the ad set and posts the right body", async () => {
+    fetchMock.mockResolvedValueOnce(json(accounts))
+      .mockResolvedValueOnce(json({ ok: true, id: "120200000001", step: "campaign" }, 201))
+      .mockResolvedValueOnce(json({ ok: true, id: "120200000002", step: "adset" }, 201))
+      .mockResolvedValueOnce(json({ ok: true, id: "777000222", step: "ad", creative_id: "555000111" }, 201));
+    render(<LaunchView clientId="c1" isOwner />);
+    await screen.findByLabelText("Campaign name");
+    expect(screen.queryByLabelText("Ad name")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Campaign name"), { target: { value: "D" } });
+    fireEvent.change(screen.getByLabelText("Daily budget"), { target: { value: "500" } });
+    fireEvent.click(screen.getByRole("button", { name: /create paused campaign/i }));
+    fireEvent.change(await screen.findByLabelText("Ad set name"), { target: { value: "IN" } });
+    expect(screen.queryByLabelText("Ad name")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /create paused ad set/i }));
+    fireEvent.change(await screen.findByLabelText("Ad name"), { target: { value: "Ad1" } });
+    const btn = screen.getByRole("button", { name: /create paused ad$/i });
+    expect((btn as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Page ID"), { target: { value: "1000000000001" } });
+    fireEvent.change(screen.getByLabelText("Image URL"), { target: { value: "https://cdn.example.com/a.jpg" } });
+    fireEvent.change(screen.getByLabelText("Website URL"), { target: { value: "https://example.com" } });
+    fireEvent.change(screen.getByLabelText("Primary text"), { target: { value: "Sale" } });
+    fireEvent.change(screen.getByLabelText("Headline"), { target: { value: "50% off" } });
+    fireEvent.change(screen.getByLabelText("Button"), { target: { value: "SHOP_NOW" } });
+    fireEvent.click(btn);
+    await screen.findByText(/Ad created \(paused\)/);
+    expect(JSON.parse(fetchMock.mock.calls[3][1].body)).toEqual({
+      step: "ad", account: "act_111", ad_set_id: "120200000002", name: "Ad1", page_id: "1000000000001",
+      image_url: "https://cdn.example.com/a.jpg", link_url: "https://example.com", message: "Sale", headline: "50% off", call_to_action_type: "SHOP_NOW",
+    });
+  });
+
   it("shows the server's plain error and creates nothing locally", async () => {
     fetchMock.mockResolvedValueOnce(json(accounts)).mockResolvedValueOnce(json({ error: "Creating campaigns in Meta is not enabled on this platform yet." }, 409));
     render(<LaunchView clientId="c1" isOwner />);

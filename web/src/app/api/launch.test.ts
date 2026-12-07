@@ -177,3 +177,39 @@ describe("extractId", () => {
     expect(extractId(null)).toBeNull();
   });
 });
+
+describe("POST launch Sales and Leads", () => {
+  const PX = "123456789012";
+  it("Sales campaign sends OUTCOME_SALES, PAUSED", async () => {
+    expect((await post({ ...CAMPAIGN, objective: "OUTCOME_SALES", pixel_id: PX })).status).toBe(201);
+    const [, , a] = hub.callTool.mock.calls[0];
+    expect(a.tool).toBe("ads_create_campaign");
+    expect(a.arguments).toEqual({ name: "Diwali traffic", objective: "OUTCOME_SALES", status: "PAUSED", special_ad_categories: ["NONE"], daily_budget: 50000 });
+  });
+  it.each([["OUTCOME_SALES", "PURCHASE"], ["OUTCOME_LEADS", "LEAD"]])("%s ad set: OFFSITE_CONVERSIONS with the pixel and %s", async (objective, ev) => {
+    expect((await post({ ...ADSET, objective, pixel_id: PX })).status).toBe(201);
+    const [, , a] = hub.callTool.mock.calls[0];
+    expect(a.tool).toBe("ads_create_ad_set");
+    expect(a.arguments).toEqual({
+      campaign_id: "120200000001", name: "India 21-45", status: "PAUSED", destination_type: "WEBSITE",
+      billing_event: "IMPRESSIONS", optimization_goal: "OFFSITE_CONVERSIONS",
+      promoted_object: { pixel_id: PX, custom_event_type: ev },
+      targeting: { geo_locations: { countries: ["IN"] }, age_min: 21, age_max: 45, genders: [2], targeting_automation: { advantage_audience: 0 } },
+    });
+    expect(JSON.stringify(hub.callTool.mock.calls)).not.toContain("ACTIVE");
+  });
+  it("Traffic stays LINK_CLICKS with no promoted_object, even if a pixel is sent", async () => {
+    await post({ ...ADSET, pixel_id: PX });
+    const [, , a] = hub.callTool.mock.calls[0];
+    expect(a.arguments.optimization_goal).toBe("LINK_CLICKS");
+    expect(a.arguments.promoted_object).toBeUndefined();
+  });
+  it("pixel required and digits only for Sales and Leads; bad objective rejected; nothing reaches the hub", async () => {
+    for (const bad of [
+      { ...ADSET, objective: "OUTCOME_SALES" }, { ...ADSET, objective: "OUTCOME_LEADS", pixel_id: "abc12345" },
+      { ...ADSET, objective: "OUTCOME_SALES", pixel_id: "12" }, { ...CAMPAIGN, objective: "OUTCOME_LEADS" },
+      { ...CAMPAIGN, objective: "OUTCOME_APP_PROMOTION", pixel_id: PX }, { ...ADSET, objective: "OUTCOME_SALES", pixel_id: "1; DROP" },
+    ]) expect((await post(bad)).status).toBe(400);
+    expect(hub.callTool).not.toHaveBeenCalled();
+  });
+});

@@ -15,6 +15,7 @@ import admin_auth
 import internal_api
 import contextvars
 
+import byads
 from ads_api import MetaError, get_meta_campaigns, get_meta_insights, raise_budget, set_object_status
 from performance import DENIED, performance_for_client
 from store import get_store
@@ -168,6 +169,40 @@ def meta_raise_budget(external_id: str, object_id: str, level: str, percent: int
     args = {"external_id": account, "object_id": object_id, "level": level, "percent": percent}
     return _write_call("meta_raise_budget", args, level, external_id,
                        lambda token, acc: raise_budget(object_id, percent, token, acc))
+
+
+@write_mcp.tool()
+def meta_build(external_id: str, tool: str, arguments: dict | None = None) -> dict:
+    """Build campaigns, ad sets, ads, creatives and audiences through the builder (always created PAUSED).
+
+    external_id: ad account ID. tool: one of the builder's allowed tools (ads_create_campaign, ads_create_ad_set,
+    ads_create_ad, ads_create_ad_creative, ads_upload_ad_image, ads_create_custom_audience,
+    ads_create_lookalike_audience, ads_estimate_audience_size, ads_get_targeting_description, ads_search_interests,
+    ads_search_behaviors, ads_search_demographics, ads_search_geo_locations). arguments: that tool's arguments
+    (account_id is filled in for you). Never activates anything; daily_budget is capped. Internal API only.
+    """
+    tenant = current_tenant()
+    store = get_store()
+    account = norm_account(external_id)
+    args = {"external_id": account, "tool": tool, "arguments": arguments or {}}
+
+    def done(result: str, out: dict):
+        store.log_audit(tenant.id, tenant.key_label, "meta_build", args, result)
+        return out
+
+    if not writes_allowed.get():
+        return done("denied", {"error": NOT_AVAILABLE})
+    if os.environ.get("ENABLE_META_WRITES") != "1":
+        return done("denied", {"error": NOT_ENABLED})
+    token = store.get_token(tenant.id, "meta", account)
+    if token is None:
+        return done("denied", {"error": "You do not have access to this account."})
+    try:
+        res = byads.call_builder(tool, arguments or {}, token, account)
+    except MetaError as e:
+        msg = str(e)
+        return done("denied" if msg.startswith(("forbidden", "Invalid")) else "error", {"error": msg})
+    return done("ok", {"ok": True, "tool": tool, **res})
 
 
 @mcp.tool()

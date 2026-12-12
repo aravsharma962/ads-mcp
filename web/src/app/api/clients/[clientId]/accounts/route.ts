@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { apiContext, getOwnedClient, json, notFound, readJson } from "@/lib/api";
 import { normAccount } from "@/lib/accounts";
 import { createServiceClient } from "@/lib/supabase/service";
+import { checkAccountLimit } from "@/lib/plans/enforce";
 import { HubError, addAccount, callTool, listAccounts, removeAccount } from "@/lib/hub";
 
 type Ctx = { params: Promise<{ clientId: string }> };
@@ -51,6 +52,10 @@ export async function POST(request: Request, { params }: Ctx) {
   const { data: existing } = await a.db
     .from("client_accounts").select("external_id").eq("client_id", client.id).eq("external_id", account).maybeSingle();
   if (existing) return json({ error: "This ad account is already connected to this client." }, 409);
+
+  // Plan limit. Does nothing unless the platform has switched plan enforcement on (PLAN_ENFORCEMENT=1).
+  const limit = await checkAccountLimit(a.db, a.ctx.tenantId, account);
+  if (!limit.ok) return json({ error: limit.error }, limit.status);
 
   // Does the tenant already have a hub connection for this account (made by another client or by an admin)?
   let preExisting: boolean;

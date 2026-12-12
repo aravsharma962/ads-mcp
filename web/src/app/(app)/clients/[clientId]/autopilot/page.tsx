@@ -11,7 +11,7 @@ export default async function Page({ params }: { params: Promise<{ clientId: str
   return (
     <>
       <AutopilotView clientId={clientId} isOwner={ctx.role === "owner"} />
-      <RecommendationsPanel clientId={clientId} />
+      <RecommendationsPanel clientId={clientId} isOwner={ctx.role === "owner"} />
     </>
   );
 }

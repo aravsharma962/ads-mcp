@@ -22,7 +22,13 @@ export default async function ClientLayout({
     ["Approvals", "/approvals"],
     ["Launch", "/launch"],
     ["Autopilot", "/autopilot"],
+    ["Growth", "/growth"],
+    ["Experiments", "/experiments"],
     ["Audiences", "/audiences"],
+    ["Creative", "/creative"],
+    ["Competitors", "/competitors"],
+    ["Brain", "/brain"],
+    ["Revenue", "/revenue"],
     ["Report", "/report"],
     ["Site pages", "/pages"],
     ["Leads", "/leads"],
@@ -30,6 +36,8 @@ export default async function ClientLayout({
     ["Accounts", "/accounts"],
     ["Assistant", "/assistant"],
     ["Tracking", "/tracking"],
+    ["Profile", "/profile"],
+    ["Plan", "/plan"],
   ];
   return (
     <div className="space-y-4">

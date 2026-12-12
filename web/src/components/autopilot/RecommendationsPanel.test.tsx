@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import RecommendationsPanel from "./RecommendationsPanel";
 import type { RecommendationsResponse } from "@/lib/recommendations/types";
 
@@ -55,5 +55,33 @@ describe("RecommendationsPanel", () => {
     fetchMock.mockResolvedValueOnce(json({ error: "Could not load performance data right now. Try again in a moment." }, 502));
     render(<RecommendationsPanel clientId="c1" />);
     expect((await screen.findByRole("alert")).textContent).toMatch(/Could not load performance data/);
+  });
+
+  it("owner sees Send to Approvals only on scale and pause rows", async () => {
+    fetchMock.mockResolvedValueOnce(json(base()));
+    render(<RecommendationsPanel clientId="c1" isOwner />);
+    await screen.findByText("Winner ad");
+    expect(screen.getAllByRole("button", { name: "Send to Approvals" })).toHaveLength(2);
+  });
+  it("sends the ad id and action, then shows success and disables the button", async () => {
+    fetchMock.mockResolvedValueOnce(json(base())).mockResolvedValueOnce(json({ decision: { id: "d1" } }, 201));
+    render(<RecommendationsPanel clientId="c1" isOwner />);
+    await screen.findByText("Winner ad");
+    const [first] = screen.getAllByRole("button", { name: "Send to Approvals" });
+    fireEvent.click(first);
+    await screen.findByText(/Open the Approvals tab/);
+    const [url, init] = fetchMock.mock.calls[1];
+    expect(url).toBe("/api/clients/c1/recommendations/propose");
+    expect(JSON.parse(init.body)).toEqual({ ad_id: "p", action: "pause" });
+    expect((first as HTMLButtonElement).disabled).toBe(true);
+  });
+  it("shows a 409 message and allows trying again", async () => {
+    fetchMock.mockResolvedValueOnce(json(base())).mockResolvedValueOnce(json({ error: "This ad is no longer suggested for pausing. Refresh the list." }, 409));
+    render(<RecommendationsPanel clientId="c1" isOwner />);
+    await screen.findByText("Winner ad");
+    const [first] = screen.getAllByRole("button", { name: "Send to Approvals" });
+    fireEvent.click(first);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/no longer suggested/);
+    await waitFor(() => expect((first as HTMLButtonElement).disabled).toBe(false));
   });
 });

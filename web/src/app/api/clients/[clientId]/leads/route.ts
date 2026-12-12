@@ -91,6 +91,8 @@ export async function PUT(request: Request, { params }: Ctx) {
   if (blocked) return blocked;
   const a = await apiContext();
   if (a instanceof Response) return a;
+  // Same rule as Targets: owner, manager and the legacy member may mark leads; the read-only roles may not.
+  if (a.ctx.role === "analyst" || a.ctx.role === "creative_editor") return json({ error: "You do not have permission to change lead status." }, 403);
   const client = await getOwnedClient(a.db, a.ctx.tenantId, (await params).clientId);
   if (!client) return notFound();
   const parsed = Body.safeParse(await readJson(request));

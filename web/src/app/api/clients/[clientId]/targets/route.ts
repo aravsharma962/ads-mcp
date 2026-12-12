@@ -28,6 +28,8 @@ export async function PUT(request: Request, { params }: Ctx) {
   if (blocked) return blocked;
   const a = await apiContext();
   if (a instanceof Response) return a;
+  // Today's "member" keeps its right to edit targets; the newer read-only roles do not.
+  if (a.ctx.role === "analyst" || a.ctx.role === "creative_editor") return json({ error: "You do not have permission to change targets." }, 403);
   const client = await getOwnedClient(a.db, a.ctx.tenantId, (await params).clientId);
   if (!client) return notFound();
   const parsed = Body.safeParse(await readJson(request));

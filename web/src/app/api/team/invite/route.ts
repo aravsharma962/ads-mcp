@@ -2,8 +2,14 @@ import { assertSameOrigin } from "@/lib/security/origin";
 import { z } from "zod";
 import { apiContext, json, readJson } from "@/lib/api";
 import { createServiceClient } from "@/lib/supabase/service";
+import { createLimiter } from "@/lib/ratelimit";
+import { ASSIGNABLE_ROLES, type AssignableRole } from "@/components/team/roleHelp";
 
-const Body = z.object({ email: z.string().trim().toLowerCase().email().max(254) });
+// Anything that is not an assignable role (including "owner") falls back to "member", the least powerful role.
+const Body = z.object({ email: z.string().trim().toLowerCase().email().max(254), role: z.unknown().optional() });
+const roleFrom = (v: unknown): AssignableRole => ((ASSIGNABLE_ROLES as readonly unknown[]).includes(v) ? (v as AssignableRole) : "member");
+// 20 invitations per hour per agency (best effort per server instance, like the other limiters).
+const inviteLimiter = createLimiter({ limit: 20, windowMs: 60 * 60 * 1000 });
 const PER_PAGE = 100;
 const MAX_PAGES = 50;
 
@@ -28,18 +34,26 @@ export async function POST(request: Request) {
   const parsed = Body.safeParse(await readJson(request));
   if (!parsed.success) return json({ error: "Enter a valid email address." }, 400);
   const { email } = parsed.data;
+  if (!inviteLimiter.hit(a.ctx.tenantId)) return json({ error: "Too many invitations. Try again in an hour." }, 429);
+  const role = roleFrom(parsed.data.role);
   const svc = createServiceClient();
 
   try {
-    // Same neutral answer for every existing account (member here, member elsewhere, or no membership):
-    // it does not reveal who has an account, and a pre-existing account is never attached to this agency.
-    if (await findUserIdByEmail(svc, email)) return json({ error: "This email cannot be invited." }, 409);
+    // An email that already has an account gets exactly the same answer as a brand new one, so this form cannot be used
+    // to find out who has an account. Nothing is sent and the account is never attached to this agency. The one
+    // exception is someone already on THIS agency's team: the owner can see that list anyway, so they get a clear message.
+    const existingId = await findUserIdByEmail(svc, email);
+    if (existingId) {
+      const { data: mine } = await svc.from("memberships").select("user_id").eq("tenant_id", a.ctx.tenantId).eq("user_id", existingId).limit(1);
+      if (Array.isArray(mine) && mine.length > 0) return json({ error: "This person is already on your team." }, 409);
+      return json({ ok: true, email }, 201);
+    }
     const redirectTo = process.env.APP_URL ? `${process.env.APP_URL.replace(/\/+$/, "")}/login` : undefined;
     const { data, error } = await svc.auth.admin.inviteUserByEmail(email, redirectTo ? { redirectTo } : undefined);
     if (error || !data?.user) return json({ error: "Could not send the invitation. Try again later." }, 502);
     const userId = data.user.id;
-    // Tenant and role are fixed server-side: the caller's tenant, role "member".
-    const { error: insErr } = await svc.from("memberships").insert({ user_id: userId, tenant_id: a.ctx.tenantId, role: "member", created_at: new Date().toISOString() });
+    // The tenant is fixed server-side. The role is one of the assignable roles; owner can never be granted here.
+    const { error: insErr } = await svc.from("memberships").insert({ user_id: userId, tenant_id: a.ctx.tenantId, role, created_at: new Date().toISOString() });
     if (insErr) return json({ error: "Could not add the teammate." }, 500);
     return json({ ok: true, email }, 201);
   } catch {

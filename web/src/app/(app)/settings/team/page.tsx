@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { requireTenantContext } from "@/lib/tenant";
 import InviteForm from "@/components/InviteForm";
+import TeamMembers from "@/components/team/TeamMembers";
 
 export default async function TeamPage() {
   const db = await createClient();
@@ -21,11 +22,7 @@ export default async function TeamPage() {
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-semibold">Team</h1>
-      <ul className="divide-y rounded bg-white shadow">
-        {members.map((m) => (
-          <li key={m.id} className="flex justify-between px-4 py-3 text-sm"><span>{m.email}</span><span className="text-gray-500">{m.role}</span></li>
-        ))}
-      </ul>
+      <TeamMembers members={members} currentUserId={ctx.userId} />
       <InviteForm />
     </div>
   );

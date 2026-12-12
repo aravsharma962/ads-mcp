@@ -1,8 +1,10 @@
 import { redirect } from "next/navigation";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
+import { ROLES, type AnyRole } from "@/lib/roles/can";
 
-export type Role = "owner" | "member";
+/** Stored role. Owner-only checks elsewhere compare against "owner", so new roles never gain owner powers. */
+export type Role = AnyRole;
 export type TenantContext = { userId: string; tenantId: string; role: Role };
 
 export class NoTenantError extends Error {
@@ -24,8 +26,8 @@ export async function getMembership(
     .maybeSingle();
   if (!data) return null;
   const row = data as { tenant_id: string; role: string };
-  if (row.role !== "owner" && row.role !== "member") return null;
-  return { tenantId: row.tenant_id, role: row.role };
+  if (typeof row.role !== "string" || !(ROLES as readonly string[]).includes(row.role)) return null;
+  return { tenantId: row.tenant_id, role: row.role as Role };
 }
 
 /** Returns null when there is no verified session; throws NoTenantError without membership. */

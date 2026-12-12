@@ -6,7 +6,7 @@ import { COLLECTIONS, COLLECTION_LABEL, type Collection, type SearchResponse, ty
 
 type Kind = "text" | "url" | "csv";
 const KIND_LABEL: Record<Kind, string> = { text: "Paste text", url: "From a web page", csv: "CSV data" };
-const REVIEW_STYLE = { pending: "bg-amber-100 text-amber-800", approved: "bg-green-100 text-green-800", rejected: "bg-red-100 text-red-800" } as const;
+const REVIEW_STYLE = { pending: "bg-amber-100 text-amber-800", approved: "bg-green-100 text-emerald-900", rejected: "bg-red-100 text-red-800" } as const;
 
 async function call(url: string, method: string, body?: unknown): Promise<{ ok: boolean; data: any }> {
   try {
@@ -80,7 +80,7 @@ function AddSource({ clientId, canTenant, onAdded }: { clientId: string; canTena
       )}
       <p className="text-xs text-gray-600">Only add material you have the right to use. Everything starts as pending and is used only after someone approves it.</p>
       <button type="submit" disabled={busy || (kind === "url" ? !url.trim() : !text.trim())} className="rounded bg-gray-900 px-3 py-1.5 text-sm text-white disabled:opacity-50">{busy ? "Adding..." : "Add source"}</button>
-      {msg && <p role={msg.ok ? "status" : "alert"} className={`text-sm ${msg.ok ? "text-green-700" : "text-red-700"}`}>{msg.text}</p>}
+      {msg && <p role={msg.ok ? "status" : "alert"} className={`text-sm ${msg.ok ? "text-emerald-800" : "text-rose-800"}`}>{msg.text}</p>}
     </form>
   );
 }
@@ -109,13 +109,13 @@ function SourceRowView({ s, clientId, canWrite, canReview, canTenant, onChanged 
       </div>
       <p className="text-xs text-gray-600">{COLLECTION_LABEL[s.collection]} · {s.kind} · {s.chunk_count} parts · v{s.version}{s.author ? ` · ${s.author}` : ""}{s.published_at ? ` · ${s.published_at}` : ""}</p>
       {s.original_url && <p className="break-all text-xs text-gray-600">{s.original_url}</p>}
-      {s.error && <p className="text-xs text-red-700">{s.error}</p>}
+      {s.error && <p className="text-xs text-rose-800">{s.error}</p>}
       <div className="flex gap-2">
         {mayReview && s.review_status !== "approved" && <button disabled={busy} onClick={() => act("PATCH", { review_status: "approved" })} className="rounded border px-2 py-0.5 text-xs">Approve</button>}
         {mayReview && s.review_status !== "rejected" && <button disabled={busy} onClick={() => act("PATCH", { review_status: "rejected" })} className="rounded border px-2 py-0.5 text-xs">Reject</button>}
-        {mayDelete && <button disabled={busy} onClick={() => act("DELETE")} className="rounded border px-2 py-0.5 text-xs text-red-700">Delete</button>}
+        {mayDelete && <button disabled={busy} onClick={() => act("DELETE")} className="rounded border px-2 py-0.5 text-xs text-rose-800">Delete</button>}
       </div>
-      {err && <p role="alert" className="text-xs text-red-700">{err}</p>}
+      {err && <p role="alert" className="text-xs text-rose-800">{err}</p>}
     </li>
   );
 }
@@ -140,7 +140,7 @@ function SearchBox({ clientId }: { clientId: string }) {
         <input aria-label="Search query" value={q} maxLength={500} onChange={(e) => setQ(e.target.value)} className="w-full rounded border p-2 text-sm" />
         <button type="submit" disabled={busy || q.trim().length < 2} className="rounded bg-gray-900 px-3 text-sm text-white disabled:opacity-50">Search</button>
       </form>
-      {err && <p role="alert" className="text-sm text-red-700">{err}</p>}
+      {err && <p role="alert" className="text-sm text-rose-800">{err}</p>}
       {res && (
         <>
           <p className="text-xs text-gray-600">{res.untrusted_notice} Only approved sources appear here. {res.semantic ? "Meaning search is on." : "Keyword search only."}</p>
@@ -169,7 +169,7 @@ export default function BrainView({ clientId }: { clientId: string }) {
       <h1 className="text-lg font-semibold">Marketing Brain</h1>
       <p className="rounded border p-3 text-sm text-gray-700">Your reference library. Approved sources can be searched and cited. Text from sources is treated as data, never as instructions.</p>
       {loading && !data && <p role="status" className="text-sm text-gray-500">Loading...</p>}
-      {error && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      {error && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-rose-800">{error}</p>}
       {data && (
         <>
           {data.viewer.can_write

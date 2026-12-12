@@ -13,7 +13,7 @@ export default function ProfileView({ clientId }: { clientId: string }) {
   const [notice, setNotice] = useState<string | null>(null);
   const { data, error, loading } = useApi<ProfileResponse>(`/api/clients/${clientId}/profile`, "Could not load the business profile.", reload);
   if (loading && !data) return <p role="status" className="text-sm text-gray-500">Loading...</p>;
-  if (error && !data) return <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">{error}</p>;
+  if (error && !data) return <p role="alert" className="rounded bg-red-50 p-3 text-sm text-rose-800">{error}</p>;
   if (!data) return null;
   return (
     <div className="max-w-3xl space-y-6">
@@ -35,7 +35,7 @@ function ChecklistPanel({ checklist }: { checklist: Checklist }) {
           <li key={i.id} className="flex flex-wrap items-baseline gap-2">
             <span aria-hidden>{i.done ? "✓" : "○"}</span>
             <span className={i.done ? "text-gray-500" : "font-medium"}>{i.label}</span>
-            {i.done ? <span className="text-green-700">Done</span> : <a href={i.href} className="text-blue-700 underline">{i.next_step}</a>}
+            {i.done ? <span className="text-emerald-800">Done</span> : <a href={i.href} className="text-blue-700 underline">{i.next_step}</a>}
           </li>
         ))}
       </ul>
@@ -123,15 +123,15 @@ function Form({ clientId, data, notice, onSaved }: { clientId: string; data: Pro
 
   const dis = !editable || busy;
   const input = "w-full rounded border p-2 text-sm disabled:bg-gray-50";
-  const Err = ({ k }: { k: string }) => (errors[k] ? <p className="text-xs text-red-600">{errors[k]}</p> : null);
+  const Err = ({ k }: { k: string }) => (errors[k] ? <p className="text-xs text-rose-700">{errors[k]}</p> : null);
   const setOffer = (i: number, patch: Partial<OfferDraft>) => setOffers((list) => list.map((o, j) => (j === i ? { ...o, ...patch } : o)));
 
   return (
     <section aria-label="Business profile" className="space-y-4">
       <h2 className="font-medium">Business profile {p ? <span className="text-sm font-normal text-gray-500">(version {p.version})</span> : null}</h2>
       {!editable && <p className="rounded border p-3 text-sm text-gray-700">Only owners and managers can change the business profile. You can read it here.</p>}
-      {failure && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">{failure}</p>}
-      {notice && <p role="status" className="rounded bg-green-50 p-3 text-sm text-green-800">{notice}</p>}
+      {failure && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-rose-800">{failure}</p>}
+      {notice && <p role="status" className="rounded bg-emerald-50 p-3 text-sm text-emerald-900">{notice}</p>}
 
       <label className="block text-sm"><span>Main goal</span>
         <textarea aria-label="Main goal" rows={2} maxLength={500} className={input} value={objective} disabled={dis} onChange={(e) => setObjective(e.target.value)} placeholder="For example: 100 qualified leads a month at a cost we can afford" />

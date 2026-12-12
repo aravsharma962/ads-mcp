@@ -43,7 +43,7 @@ export default function AccountsManager({ clientId, currency, initial, canEdit }
             {accounts.map((id) => (
               <li key={id} className="flex items-center justify-between py-2 text-sm">
                 <span>{id}</span>
-                {canEdit && <button onClick={() => remove(id)} className="text-red-600 underline">Remove</button>}
+                {canEdit && <button onClick={() => remove(id)} className="text-rose-700 underline">Remove</button>}
               </li>
             ))}
           </ul>
@@ -55,7 +55,7 @@ export default function AccountsManager({ clientId, currency, initial, canEdit }
           <input required placeholder="Ad account id (act_123...)" value={account} onChange={(e) => setAccount(e.target.value)} className="w-full rounded border px-3 py-2" />
           <input required type="password" autoComplete="off" placeholder="Access token (system user, ads_read)" value={token} onChange={(e) => setToken(e.target.value)} className="w-full rounded border px-3 py-2" />
           <p className="text-xs text-gray-500">The token is sent to the data service, stored encrypted, and never shown again. The account must use {currency}.</p>
-          {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+          {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
           <button disabled={busy} className="rounded bg-black px-4 py-2 text-white disabled:opacity-50">{busy ? "Verifying..." : "Connect account"}</button>
         </form>
       ) : <p className="text-sm text-gray-600">Only the agency owner can connect or remove ad accounts.</p>}

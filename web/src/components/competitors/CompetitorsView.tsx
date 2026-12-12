@@ -73,9 +73,9 @@ function Detail({ clientId, id, canWrite, onChanged }: { clientId: string; id: s
           </form>
         </div>
       )}
-      {msg && <p role="alert" className="rounded bg-red-50 p-2 text-sm text-red-700">{msg}</p>}
+      {msg && <p role="alert" className="rounded bg-red-50 p-2 text-sm text-rose-800">{msg}</p>}
       {loading && !data && <p role="status" className="text-sm text-gray-500">Loading...</p>}
-      {error && <p role="alert" className="rounded bg-red-50 p-2 text-sm text-red-700">{error}</p>}
+      {error && <p role="alert" className="rounded bg-red-50 p-2 text-sm text-rose-800">{error}</p>}
       {data && (data.observations.length === 0 ? <p className="text-sm text-gray-600">Nothing recorded yet.</p> : <div className="space-y-2">{data.observations.map((o) => <Observation key={o.id} o={o} />)}</div>)}
     </div>
   );
@@ -113,8 +113,8 @@ export default function CompetitorsView({ clientId, canWrite = false }: { client
         This reads public landing pages and keeps notes you type. It cannot see a competitor&apos;s budget, targeting, results or profit, and it does not copy their ads. Facts, guesses and unknowns are kept apart.
       </p>
       {loading && !data && <p role="status" className="text-sm text-gray-500">Loading...</p>}
-      {error && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-      {msg && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">{msg}</p>}
+      {error && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-rose-800">{error}</p>}
+      {msg && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-rose-800">{msg}</p>}
       {!canWrite && <p className="text-sm text-gray-600">Your role can read this page but not add or analyze competitors.</p>}
       {canWrite && (
         <form onSubmit={add} className="space-y-2 rounded border p-3">
@@ -135,7 +135,7 @@ export default function CompetitorsView({ clientId, canWrite = false }: { client
                       <p className="text-xs text-gray-500">{c.observation_count} entries{c.last_observed_at ? `, last ${c.last_observed_at.slice(0, 10)}` : ""}</p></div>
                     <div className="flex gap-2">
                       <button type="button" className="rounded border px-2 py-1 text-sm" aria-expanded={open === c.id} onClick={() => setOpen(open === c.id ? null : c.id)}>{open === c.id ? "Hide" : "Open"}</button>
-                      {canWrite && <button type="button" className="rounded border px-2 py-1 text-sm text-red-700" onClick={() => remove(c.id)}>Remove</button>}
+                      {canWrite && <button type="button" className="rounded border px-2 py-1 text-sm text-rose-800" onClick={() => remove(c.id)}>Remove</button>}
                     </div>
                   </div>
                   {open === c.id && <Detail clientId={clientId} id={c.id} canWrite={canWrite} onChanged={() => setReload((n) => n + 1)} />}

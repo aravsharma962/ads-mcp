@@ -68,7 +68,7 @@ export default function LaunchView({ clientId, isOwner }: { clientId: string; is
   });
 
   if (loading) return <p role="status" className="text-sm text-gray-500">Loading...</p>;
-  if (error) return <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">{error}</p>;
+  if (error) return <p role="alert" className="rounded bg-red-50 p-3 text-sm text-rose-800">{error}</p>;
   if (meta.length === 0) return <p className="rounded border p-4 text-sm text-gray-600">Connect a Meta ad account first (Accounts tab).</p>;
   if (!isOwner) return <p className="rounded border p-4 text-sm text-gray-600">Only the agency owner can create campaigns.</p>;
 
@@ -78,7 +78,7 @@ export default function LaunchView({ clientId, isOwner }: { clientId: string; is
       <p className="rounded bg-amber-50 p-3 text-sm text-amber-900">
         Everything created here starts <b>PAUSED</b>. Nothing spends until you turn it on in Meta Ads Manager. Website campaigns only: Traffic, Sales or Leads.
       </p>
-      {err && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">{err}</p>}
+      {err && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-rose-800">{err}</p>}
       {meta.length > 1 && (
         <label className="block text-sm">Ad account
           <select aria-label="Ad account" className={input} value={acc} onChange={(e) => setAccount(e.target.value)}>
@@ -108,7 +108,7 @@ export default function LaunchView({ clientId, isOwner }: { clientId: string; is
           <input aria-label="Daily budget" inputMode="decimal" className={input} value={budget} onChange={(e) => setBudget(e.target.value)} disabled={!!campaign} />
         </label>
         {campaign
-          ? <p role="status" className="text-sm text-green-700">Campaign created (paused). ID {campaign.id}</p>
+          ? <p role="status" className="text-sm text-emerald-800">Campaign created (paused). ID {campaign.id}</p>
           : <button type="button" onClick={createCampaign} disabled={busy || !cName.trim() || !(Number(budget) > 0) || !pixelOk} className="rounded bg-black px-3 py-1 text-sm text-white disabled:opacity-50">
               {busy ? "Creating..." : "Create paused campaign"}
             </button>}
@@ -132,7 +132,7 @@ export default function LaunchView({ clientId, isOwner }: { clientId: string; is
             </label>
           </div>
           {adset
-            ? <p role="status" className="text-sm text-green-700">Ad set created (paused). ID {adset.id}.</p>
+            ? <p role="status" className="text-sm text-emerald-800">Ad set created (paused). ID {adset.id}.</p>
             : <button type="button" onClick={createAdset} disabled={busy || !aName.trim()} className="rounded bg-black px-3 py-1 text-sm text-white disabled:opacity-50">
                 {busy ? "Creating..." : "Create paused ad set"}
               </button>}
@@ -165,7 +165,7 @@ export default function LaunchView({ clientId, isOwner }: { clientId: string; is
             </select>
           </label>
           {ad
-            ? <p role="status" className="text-sm text-green-700">Ad created (paused). ID {ad.id}. Review it in Meta Ads Manager, then turn it on there.</p>
+            ? <p role="status" className="text-sm text-emerald-800">Ad created (paused). ID {ad.id}. Review it in Meta Ads Manager, then turn it on there.</p>
             : <button type="button" onClick={createAd} disabled={busy || !adName.trim() || !pageId.trim() || !imageUrl.trim() || !linkUrl.trim() || !message.trim() || !headline.trim()} className="rounded bg-black px-3 py-1 text-sm text-white disabled:opacity-50">
                 {busy ? "Creating..." : "Create paused ad"}
               </button>}

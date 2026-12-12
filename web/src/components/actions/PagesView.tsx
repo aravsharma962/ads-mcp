@@ -17,7 +17,7 @@ export default function PagesView({ clientId }: { clientId: string }) {
     <div className="space-y-4">
       <DateRange value={range} onChange={setRange} />
       {loading && <p role="status" className="text-sm text-gray-500">Loading...</p>}
-      {error && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      {error && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-rose-800">{error}</p>}
       {data && !loading && (data.tracking === false ? <TrackingNotSetUp clientId={clientId} what="Site page numbers" /> : (
         <>
           <p className="text-sm text-gray-600">{formatInt(data.sessions)} sessions, {formatInt(data.bounced_sessions)} bounced.</p>

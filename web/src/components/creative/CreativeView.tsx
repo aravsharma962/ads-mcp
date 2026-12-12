@@ -22,13 +22,13 @@ async function send(url: string, method: string, body: unknown): Promise<{ ok: t
 
 function Flags({ a }: { a: AssetRow }) {
   if (!a.policy_flags.length) return <span className="text-xs text-gray-500">No automatic policy notes</span>;
-  return <ul className="text-xs">{a.policy_flags.map((f, i) => <li key={i} className={f.severity === "needs_human_review" ? "text-red-700" : "text-amber-700"}>{f.severity === "needs_human_review" ? "Needs a person to review: " : "Check: "}{f.message}</li>)}</ul>;
+  return <ul className="text-xs">{a.policy_flags.map((f, i) => <li key={i} className={f.severity === "needs_human_review" ? "text-rose-800" : "text-amber-700"}>{f.severity === "needs_human_review" ? "Needs a person to review: " : "Check: "}{f.message}</li>)}</ul>;
 }
 
 function History({ clientId, id }: { clientId: string; id: string }) {
   const { data, error, loading } = useApi<{ versions: AssetRow[] }>(`/api/clients/${clientId}/creative/${id}`, "Could not load history.");
   if (loading && !data) return <p role="status" className="text-xs text-gray-500">Loading...</p>;
-  if (error) return <p role="alert" className="text-xs text-red-700">{error}</p>;
+  if (error) return <p role="alert" className="text-xs text-rose-800">{error}</p>;
   return <ol aria-label="Version history" className="mt-1 space-y-1 border-l pl-3 text-xs">{data?.versions.map((v) => <li key={v.id}>v{v.version} ({v.status}): {v.content}</li>)}</ol>;
 }
 
@@ -67,7 +67,7 @@ export default function CreativeView({ clientId, canWrite = false, canApprove = 
       <p className="rounded border p-3 text-sm text-gray-700">
         {lib.data?.policy_note ?? "The policy check is automatic and simple. It is not an approval from Meta, and Meta may still reject an ad."} Nothing here publishes an ad.
       </p>
-      {msg && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">{msg}</p>}
+      {msg && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-rose-800">{msg}</p>}
       {!canWrite && <p className="text-sm text-gray-600">Your role can read this page but not write or approve text.</p>}
 
       {canWrite && (
@@ -90,7 +90,7 @@ export default function CreativeView({ clientId, canWrite = false, canApprove = 
       <section aria-label="Library" className="space-y-2">
         <h2 className="font-medium">Library</h2>
         {lib.loading && !lib.data && <p role="status" className="text-sm text-gray-500">Loading...</p>}
-        {lib.error && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">{lib.error}</p>}
+        {lib.error && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-rose-800">{lib.error}</p>}
         {lib.data && (lib.data.assets.length === 0 ? <p className="rounded border p-3 text-sm text-gray-600">No texts yet.</p> : (
           <ul className="space-y-2">
             {lib.data.assets.map((a) => (
@@ -122,7 +122,7 @@ export default function CreativeView({ clientId, canWrite = false, canApprove = 
         <h2 className="font-medium">Ad fatigue</h2>
         <p className="text-xs text-gray-600">Read only. Based on the same signals as the Actions tab. A tired ad needs a new original idea, not a reworded copy.</p>
         {fat.loading && !fat.data && <p role="status" className="text-sm text-gray-500">Loading...</p>}
-        {fat.error && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">{fat.error}</p>}
+        {fat.error && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-rose-800">{fat.error}</p>}
         {fat.data && fat.data.ad_account === false && <p className="rounded border p-3 text-sm text-gray-600">Connect an ad account to see ad fatigue.</p>}
         {fat.data && fat.data.ad_account !== false && (fat.data.ads.length === 0 ? <p className="rounded border p-3 text-sm text-gray-600">No ads to review in this period.</p> : (
           <ul className="space-y-1">{fat.data.ads.map((r) => (

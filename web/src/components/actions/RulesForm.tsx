@@ -67,14 +67,14 @@ export default function RulesForm({ clientId, initial, onSaved }: { clientId: st
                 onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))} className="mt-1 block w-full rounded border px-2 py-1" />
             </label>
             <p className="text-xs text-gray-500">{f.help}</p>
-            {errors[f.key] && <p role="alert" className="text-xs text-red-700">{errors[f.key]}</p>}
+            {errors[f.key] && <p role="alert" className="text-xs text-rose-800">{errors[f.key]}</p>}
           </div>
         ))}
       </div>
       <div className="flex items-center gap-3">
         <button type="submit" disabled={saving} className="rounded bg-black px-3 py-1 text-sm text-white disabled:opacity-50">{saving ? "Saving..." : "Save rules"}</button>
         <button type="button" onClick={() => setValues(Object.fromEntries(RULE_FIELDS.map((f) => [f.key, String(DEFAULT_ACTION_RULES[f.key])])) as Record<keyof ActionRules, string>)} className="rounded border px-3 py-1 text-sm">Reset to defaults</button>
-        {message && <span role={message.ok ? "status" : "alert"} className={`text-sm ${message.ok ? "text-green-700" : "text-red-700"}`}>{message.text}</span>}
+        {message && <span role={message.ok ? "status" : "alert"} className={`text-sm ${message.ok ? "text-emerald-800" : "text-rose-800"}`}>{message.text}</span>}
       </div>
     </form>
   );

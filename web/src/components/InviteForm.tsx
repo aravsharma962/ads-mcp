@@ -32,7 +32,7 @@ export default function InviteForm() {
         <button disabled={busy} className="rounded bg-black px-4 py-2 text-white disabled:opacity-50">Send invite</button>
       </div>
       <p className="text-xs text-gray-500">{ROLE_LABEL[role]}: {describeRole(role)}</p>
-      {msg && <p role="status" className={msg.ok ? "text-green-700" : "text-red-600"}>{msg.text}</p>}
+      {msg && <p role="status" className={msg.ok ? "text-emerald-800" : "text-rose-700"}>{msg.text}</p>}
     </form>
   );
 }

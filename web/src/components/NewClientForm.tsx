@@ -43,7 +43,7 @@ export default function NewClientForm() {
         <button disabled={busy} className="rounded bg-black px-4 py-2 text-white disabled:opacity-50">Create client</button>
       </div>
       <p className="text-xs text-gray-500">The business type decides which metrics and targets the client uses. All ad accounts of one client must use this currency.</p>
-      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+      {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
     </form>
   );
 }

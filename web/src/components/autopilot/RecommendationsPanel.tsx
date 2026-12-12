@@ -6,7 +6,7 @@ import type { RecAction, RecommendationsResponse } from "@/lib/recommendations/t
 
 const LABEL: Record<RecAction, string> = { pause: "Pause", reduce: "Reduce budget", scale: "Scale up", hold: "Hold" };
 const STYLE: Record<RecAction, string> = {
-  pause: "bg-red-100 text-red-800", reduce: "bg-amber-100 text-amber-800", scale: "bg-green-100 text-green-800", hold: "bg-gray-100 text-gray-700",
+  pause: "bg-red-100 text-red-800", reduce: "bg-amber-100 text-amber-800", scale: "bg-green-100 text-emerald-900", hold: "bg-gray-100 text-gray-700",
 };
 
 type Sent = { kind: "ok" | "err"; text: string };
@@ -37,7 +37,7 @@ export default function RecommendationsPanel({ clientId, isOwner = false }: { cl
         Suggestions only. Nothing here changes anything in Meta. To act on one, send it to the Approvals tab, which checks every rule again before it runs. Budget reductions stay suggestions for now.
       </p>
       {loading && !data && <p role="status" className="text-sm text-gray-500">Loading...</p>}
-      {error && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      {error && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-rose-800">{error}</p>}
       {data && data.ad_account === false && <p className="rounded border p-3 text-sm text-gray-600">Connect an ad account to get recommendations.</p>}
       {data && data.ad_account !== false && (data.recommendations.length === 0
         ? <p className="rounded border p-3 text-sm text-gray-600">No ads to review in this period.</p>
@@ -66,7 +66,7 @@ export default function RecommendationsPanel({ clientId, isOwner = false }: { cl
                                 className="rounded border px-2 py-1 text-xs disabled:opacity-50">
                                 {busy === r.ad_id ? "Sending..." : "Send to Approvals"}
                               </button>
-                              {sent[r.ad_id] && <p role={sent[r.ad_id].kind === "err" ? "alert" : "status"} className={`mt-1 text-xs ${sent[r.ad_id].kind === "err" ? "text-red-700" : "text-green-800"}`}>{sent[r.ad_id].text}</p>}
+                              {sent[r.ad_id] && <p role={sent[r.ad_id].kind === "err" ? "alert" : "status"} className={`mt-1 text-xs ${sent[r.ad_id].kind === "err" ? "text-rose-800" : "text-emerald-900"}`}>{sent[r.ad_id].text}</p>}
                             </>
                           )}
                         </td>

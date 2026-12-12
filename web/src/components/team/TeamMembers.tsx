@@ -32,8 +32,8 @@ export default function TeamMembers({ members, currentUserId }: { members: Membe
 
   return (
     <div className="space-y-2">
-      {msg && <p role={msg.ok ? "status" : "alert"} className={`text-sm ${msg.ok ? "text-green-700" : "text-red-600"}`}>{msg.text}</p>}
-      <ul className="divide-y rounded bg-white shadow">
+      {msg && <p role={msg.ok ? "status" : "alert"} className={`text-sm ${msg.ok ? "text-emerald-800" : "text-rose-700"}`}>{msg.text}</p>}
+      <ul className="divide-y rounded-lg border bg-white">
         {members.map((m) => {
           const role = roles[m.id];
           const canPick = m.id !== currentUserId && role !== "owner";

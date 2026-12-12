@@ -5,9 +5,9 @@ import { useApi } from "../actions/useApi";
 import { MULTIPLIERS, OBJECTIVES, RISKS, type GrowthForecastResponse, type GrowthResponse } from "@/lib/growth/types";
 
 const OBJ_LABEL: Record<string, string> = { qualified_leads: "Qualified leads", sales: "Sales", revenue: "Revenue", profit: "Profit" };
-const STATUS_STYLE = { suggested: "bg-green-100 text-green-800", not_now: "bg-gray-100 text-gray-700", info: "bg-blue-100 text-blue-800" } as const;
+const STATUS_STYLE = { suggested: "bg-green-100 text-emerald-900", not_now: "bg-gray-100 text-gray-700", info: "bg-blue-100 text-blue-800" } as const;
 const STATUS_LABEL = { suggested: "Suggested", not_now: "Not now", info: "Info" } as const;
-const ACH_STYLE = { yes: "bg-green-50 text-green-900", no: "bg-red-50 text-red-800", unknown: "bg-amber-50 text-amber-900" } as const;
+const ACH_STYLE = { yes: "bg-emerald-50 text-green-900", no: "bg-red-50 text-red-800", unknown: "bg-amber-50 text-amber-900" } as const;
 const ACH_LABEL = { yes: "Looks achievable within your limits", no: "Does not fit your limits", unknown: "Depends on how costs react" } as const;
 const fmt = (n: number | null | undefined, d = 0) => (typeof n === "number" && Number.isFinite(n) ? n.toLocaleString("en-US", { maximumFractionDigits: d }) : "n/a");
 
@@ -16,13 +16,13 @@ export default function GrowthView({ clientId }: { clientId: string }) {
   const goal = useApi<GrowthResponse>(`/api/clients/${clientId}/growth`, "Could not load the growth goal.", reload);
   const fc = useApi<GrowthForecastResponse>(`/api/clients/${clientId}/growth/forecast`, "Could not load the forecast.", reload);
   if (goal.loading && !goal.data) return <p role="status" className="text-sm text-gray-500">Loading...</p>;
-  if (goal.error) return <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">{goal.error}</p>;
+  if (goal.error) return <p role="alert" className="rounded bg-red-50 p-3 text-sm text-rose-800">{goal.error}</p>;
   if (!goal.data) return null;
   return (
     <div className="max-w-4xl space-y-5">
       <GoalForm clientId={clientId} data={goal.data} onSaved={() => setReload((n) => n + 1)} />
       {fc.loading && !fc.data && <p role="status" className="text-sm text-gray-500">Building the forecast...</p>}
-      {fc.error && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">{fc.error}</p>}
+      {fc.error && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-rose-800">{fc.error}</p>}
       {fc.data && <Forecast d={fc.data} />}
     </div>
   );
@@ -65,8 +65,8 @@ function GoalForm({ clientId, data, onSaved }: { clientId: string; data: GrowthR
     <section aria-label="Growth goal" className="space-y-3 rounded border p-3">
       <h2 className="font-medium">Growth goal</h2>
       <p className="text-sm text-gray-600">Spend limits are per day, in the client's currency. {g ? `Saved version ${g.version}.` : "No goal saved yet."}</p>
-      {err && <p role="alert" className="rounded bg-red-50 p-2 text-sm text-red-700">{err}</p>}
-      {saved && <p role="status" className="rounded bg-green-50 p-2 text-sm text-green-800">Saved as a new version.</p>}
+      {err && <p role="alert" className="rounded bg-red-50 p-2 text-sm text-rose-800">{err}</p>}
+      {saved && <p role="status" className="rounded bg-emerald-50 p-2 text-sm text-emerald-900">Saved as a new version.</p>}
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="block text-sm">Target
           <select aria-label="Target" className={input} value={multiplier} disabled={ro} onChange={(e) => setMultiplier(e.target.value)}>

@@ -60,7 +60,7 @@ export default function TargetsEditor({ clientId, initial, businessType = "ecomm
       <div className="flex items-center gap-3">
         <button className="rounded bg-black px-4 py-2 text-white">Save</button>
         <button type="button" onClick={() => send({ reset: true })} className="rounded border px-4 py-2">Reset to defaults</button>
-        {msg && <span role="status" className={msg.ok ? "text-green-700" : "text-red-600"}>{msg.text}</span>}
+        {msg && <span role="status" className={msg.ok ? "text-emerald-800" : "text-rose-700"}>{msg.text}</span>}
       </div>
       <p className="text-xs text-gray-500">Leave a field empty for no limit. The min/max pair is the acceptable band. Metrics without a target show "Set a target" instead of a status.</p>
     </form>

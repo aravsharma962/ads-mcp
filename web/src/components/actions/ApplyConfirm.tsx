@@ -28,7 +28,7 @@ export default function ApplyConfirm({ adName, action, busy, error, onConfirm, o
         <h2 className="text-lg font-semibold">{APPLY_LABEL[action]}</h2>
         <p className="text-sm text-gray-800">{describeChange(action, adName)}</p>
         <p className="rounded bg-amber-50 p-2 text-sm text-amber-900">This changes the live Meta ad account, not just this dashboard.</p>
-        {error && <p role="alert" className="rounded bg-red-50 p-2 text-sm text-red-700">{error}</p>}
+        {error && <p role="alert" className="rounded bg-red-50 p-2 text-sm text-rose-800">{error}</p>}
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onCancel} disabled={busy} className="rounded border px-3 py-1 text-sm">Cancel</button>
           <button type="button" onClick={onConfirm} disabled={busy} className="rounded bg-black px-3 py-1 text-sm text-white disabled:opacity-50">

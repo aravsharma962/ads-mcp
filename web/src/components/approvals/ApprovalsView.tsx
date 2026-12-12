@@ -69,7 +69,7 @@ function DecisionCard({ d, now, isOwner, writesEnabled, busy, onApprove, onRejec
       </p>
       {open && <p className="text-xs text-gray-500">{expiresIn(d.expires_at, now)}</p>}
       {d.status === "rejected" && d.reject_reason && <p className="text-sm text-gray-600">Reason: {d.reject_reason}</p>}
-      {d.error && (d.status === "blocked" || d.status === "failed") && <p role="alert" className="rounded bg-red-50 p-2 text-sm text-red-700">{d.error}</p>}
+      {d.error && (d.status === "blocked" || d.status === "failed") && <p role="alert" className="rounded bg-red-50 p-2 text-sm text-rose-800">{d.error}</p>}
       {isOwner && open && (
         <div className="space-y-2">
           <div className="flex flex-wrap gap-2">
@@ -87,7 +87,7 @@ function DecisionCard({ d, now, isOwner, writesEnabled, busy, onApprove, onRejec
               <label className="block text-sm">Reason (optional)
                 <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} className="mt-1 w-full rounded border px-2 py-1 text-sm" />
               </label>
-              <button type="button" disabled={busy} onClick={() => onReject(d, reason)} className="rounded border border-red-300 px-3 py-1 text-sm text-red-700 disabled:opacity-50">Confirm reject</button>
+              <button type="button" disabled={busy} onClick={() => onReject(d, reason)} className="rounded border border-red-300 px-3 py-1 text-sm text-rose-800 disabled:opacity-50">Confirm reject</button>
             </div>
           )}
         </div>
@@ -139,10 +139,10 @@ export default function ApprovalsView({ clientId, isOwner = false }: { clientId:
       </p>
       {!isOwner && <p role="status" className="rounded bg-amber-50 p-3 text-sm text-amber-900">Only the agency owner can approve or run changes. You can see what is waiting.</p>}
       {data && !writesEnabled && <p role="status" className="rounded bg-amber-50 p-3 text-sm text-amber-900">{NOT_SWITCHED_ON}. You can still approve; Execute stays disabled.</p>}
-      {note && <p role="status" className="rounded bg-green-50 p-3 text-sm text-green-800">{note}</p>}
-      {error && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      {note && <p role="status" className="rounded bg-emerald-50 p-3 text-sm text-emerald-900">{note}</p>}
+      {error && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-rose-800">{error}</p>}
       {loading && <p role="status" className="text-sm text-gray-500">{data ? "Refreshing..." : "Loading..."}</p>}
-      {loadError && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">{loadError}</p>}
+      {loadError && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-rose-800">{loadError}</p>}
 
       {data && (
         <>

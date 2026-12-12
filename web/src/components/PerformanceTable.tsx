@@ -51,7 +51,7 @@ export default function PerformanceTable({ rows, targets, currency, level, track
     return <p className="rounded bg-white p-6 text-center text-gray-600 shadow">No data for this period</p>;
   }
   return (
-    <div className="overflow-x-auto rounded bg-white shadow">
+    <div className="overflow-x-auto rounded-lg border bg-white">
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b text-left">
@@ -66,7 +66,7 @@ export default function PerformanceTable({ rows, targets, currency, level, track
         <tbody>
           {rows.map((r) => (
             <tr key={r.id} className="border-b last:border-0">
-              <td className="flex items-center gap-2 p-2">
+              <td className="flex min-w-[11rem] items-center gap-2 p-2">
                 {r.thumbnail_url && (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={r.thumbnail_url} alt={r.name} width={40} height={40} loading="lazy" referrerPolicy="no-referrer" className="h-10 w-10 rounded object-cover" />

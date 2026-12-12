@@ -78,7 +78,7 @@ export default function AssistantChat({ clientId }: { clientId: string }) {
             )}
           </div>
         ))}
-        {error && <p role="alert" className="rounded bg-red-50 p-2 text-sm text-red-700">{error}</p>}
+        {error && <p role="alert" className="rounded bg-red-50 p-2 text-sm text-rose-800">{error}</p>}
       </div>
       <form onSubmit={(e) => { e.preventDefault(); void send(input); }} className="flex gap-2">
         <input value={input} onChange={(e) => setInput(e.target.value)} maxLength={4000} placeholder="Ask the Ads Assistant..." className="flex-1 rounded border px-3 py-2" />

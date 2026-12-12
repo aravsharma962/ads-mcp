@@ -33,8 +33,8 @@ export default function SetupPanel({ clientId }: { clientId: string }) {
     <section aria-label="ENTYLO setup" className="space-y-3 rounded border p-3">
       <h2 className="font-medium">Connect ENTYLO</h2>
       {loading && !data && <p role="status" className="text-sm text-gray-500">Loading...</p>}
-      {error && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-      {err && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">{err}</p>}
+      {error && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-rose-800">{error}</p>}
+      {err && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-rose-800">{err}</p>}
       {data && (
         <>
           {!data.configured && (

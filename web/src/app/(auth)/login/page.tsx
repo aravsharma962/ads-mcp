@@ -23,25 +23,32 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="mx-auto mt-24 max-w-sm rounded-lg bg-white p-6 shadow">
-      <h1 className="mb-4 text-xl font-semibold">Sign in to Ads Platform</h1>
+    <main className="mx-auto mt-20 max-w-sm px-4">
+      <div className="mb-5 flex items-center gap-2 font-semibold tracking-tight">
+        <span aria-hidden className="grid h-7 w-7 place-items-center rounded bg-black text-sm text-white shadow-[inset_0_-3px_0_var(--color-brass-500)]">A</span>
+        Ads Platform
+      </div>
+      <div className="rounded-lg border bg-white p-6">
+      <h1 className="mb-1 text-xl font-semibold">Sign in</h1>
+      <p className="mb-4 text-sm text-gray-600">Use the email your agency owner invited.</p>
       <form onSubmit={onSubmit} className="space-y-3">
         <label className="block text-sm">
           Email
           <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)}
-            className="mt-1 w-full rounded border px-3 py-2" autoComplete="email" />
+            className="mt-1 w-full rounded-md border px-3 py-2" autoComplete="email" />
         </label>
         <label className="block text-sm">
           Password
           <input type="password" required value={password} onChange={(e) => setPassword(e.target.value)}
-            className="mt-1 w-full rounded border px-3 py-2" autoComplete="current-password" />
+            className="mt-1 w-full rounded-md border px-3 py-2" autoComplete="current-password" />
         </label>
-        {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
-        <button disabled={busy} className="w-full rounded bg-black px-3 py-2 text-white disabled:opacity-50">
+        {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
+        <button disabled={busy} className="w-full rounded-md bg-black px-3 py-2 font-medium text-white hover:opacity-90 disabled:opacity-50">
           {busy ? "Signing in..." : "Sign in"}
         </button>
       </form>
       <p className="mt-4 text-xs text-gray-500">Access is by invitation only. Ask your agency owner for an invite.</p>
+      </div>
     </main>
   );
 }

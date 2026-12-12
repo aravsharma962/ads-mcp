@@ -4,8 +4,8 @@ import { useState } from "react";
 import { useApi } from "../actions/useApi";
 import { PRIMARY_METRICS, metricKind, type ExperimentRow, type ExperimentsResponse, type LessonRow, type LessonsResponse, type OutcomeRow, type ExperimentDetailResponse } from "@/lib/experiments/types";
 
-const STATUS_STYLE: Record<string, string> = { draft: "bg-gray-100 text-gray-700", running: "bg-blue-100 text-blue-800", concluded: "bg-green-100 text-green-800", cancelled: "bg-gray-100 text-gray-500" };
-const VERDICT_STYLE: Record<string, string> = { positive: "bg-green-100 text-green-800", negative: "bg-red-100 text-red-800", inconclusive: "bg-amber-100 text-amber-800" };
+const STATUS_STYLE: Record<string, string> = { draft: "bg-gray-100 text-gray-700", running: "bg-blue-100 text-blue-800", concluded: "bg-green-100 text-emerald-900", cancelled: "bg-gray-100 text-gray-500" };
+const VERDICT_STYLE: Record<string, string> = { positive: "bg-green-100 text-emerald-900", negative: "bg-red-100 text-red-800", inconclusive: "bg-amber-100 text-amber-800" };
 const VERDICT_LABEL: Record<string, string> = { positive: "Positive", negative: "Negative", inconclusive: "Inconclusive" };
 const METRIC_LABEL: Record<string, string> = { ctr: "CTR", conversion_rate: "Conversion rate", lead_rate: "Lead rate", cpl: "Cost per lead", cpa: "Cost per acquisition", cost_per_result: "Cost per result", roas: "ROAS" };
 const input = "w-full rounded border p-2 text-sm";
@@ -21,7 +21,7 @@ export default function ExperimentsView({ clientId }: { clientId: string }) {
   const ex = useApi<ExperimentsResponse>(`/api/clients/${clientId}/experiments`, "Could not load experiments.", reload);
   const ls = useApi<LessonsResponse>(`/api/clients/${clientId}/lessons`, "Could not load the playbook.", reload);
   if (ex.loading && !ex.data) return <p role="status" className="text-sm text-gray-500">Loading...</p>;
-  if (ex.error) return <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">{ex.error}</p>;
+  if (ex.error) return <p role="alert" className="rounded bg-red-50 p-3 text-sm text-rose-800">{ex.error}</p>;
   if (!ex.data) return null;
   return (
     <div className="max-w-4xl space-y-5">
@@ -34,7 +34,7 @@ export default function ExperimentsView({ clientId }: { clientId: string }) {
         {ex.data.experiments.length === 0 && <p className="rounded border p-3 text-sm text-gray-600">No experiments yet.</p>}
         {ex.data.experiments.map((e) => <ExperimentCard key={e.id} clientId={clientId} e={e} canWrite={ex.data!.can_write} onChanged={bump} />)}
       </section>
-      {ls.error && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">{ls.error}</p>}
+      {ls.error && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-rose-800">{ls.error}</p>}
       {ls.data && <Lessons clientId={clientId} d={ls.data} experiments={ex.data.experiments} onChanged={bump} />}
     </div>
   );
@@ -78,7 +78,7 @@ function CreateForm({ clientId, onDone }: { clientId: string; onDone: () => void
     <section aria-label="New experiment" className="space-y-3 rounded border p-3">
       <h2 className="font-medium">New experiment</h2>
       <p className="text-sm text-gray-600">Saved as a draft. It can only start once the hypothesis, metric, a guardrail, sample size, duration, stopping rules and ad ids are filled in.</p>
-      {err && <p role="alert" className="rounded bg-red-50 p-2 text-sm text-red-700">{err}</p>}
+      {err && <p role="alert" className="rounded bg-red-50 p-2 text-sm text-rose-800">{err}</p>}
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="block text-sm sm:col-span-2">Name<input aria-label="Name" className={input} value={name} onChange={(e) => setName(e.target.value)} /></label>
         <label className="block text-sm sm:col-span-2">Hypothesis<textarea aria-label="Hypothesis" className={input} value={hypothesis} onChange={(e) => setHypothesis(e.target.value)} /></label>
@@ -127,7 +127,7 @@ function ExperimentCard({ clientId, e, canWrite, onChanged }: { clientId: string
         {e.start_date && <span className="text-gray-600">started {e.start_date}</span>}
       </div>
       {e.hypothesis && <p className="text-gray-700">{e.hypothesis}</p>}
-      {err && <p role="alert" className="rounded bg-red-50 p-2 text-red-700">{err}</p>}
+      {err && <p role="alert" className="rounded bg-red-50 p-2 text-rose-800">{err}</p>}
       {canWrite && (
         <div className="flex flex-wrap gap-2">
           {e.status === "draft" && <button type="button" disabled={busy} onClick={() => act("start")} className="rounded border px-2 py-1 text-xs disabled:opacity-50">Start</button>}
@@ -173,7 +173,7 @@ function OutcomeForm({ clientId, e, onDone }: { clientId: string; e: ExperimentR
   return (
     <div className="space-y-2 rounded bg-gray-50 p-3">
       <p className="text-gray-600">Enter the totals for each side. The verdict is worked out on the server.</p>
-      {err && <p role="alert" className="rounded bg-red-50 p-2 text-red-700">{err}</p>}
+      {err && <p role="alert" className="rounded bg-red-50 p-2 text-rose-800">{err}</p>}
       <div className="grid gap-2 sm:grid-cols-4">
         {field("Control sample", "cn")}{field("Control results", "cc")}
         {kind !== "rate" && <>{field("Control spend", "cs")}</>}
@@ -243,7 +243,7 @@ function Lessons({ clientId, d, experiments, onChanged }: { clientId: string; d:
     <section aria-label="Playbook" className="space-y-2">
       <h2 className="font-medium">Playbook</h2>
       <p className="text-sm text-gray-600">Lessons stay inside this client. A lesson only joins the playbook after an owner or manager approves it. Playbook version: {d.playbook_version}.</p>
-      {err && <p role="alert" className="rounded bg-red-50 p-2 text-sm text-red-700">{err}</p>}
+      {err && <p role="alert" className="rounded bg-red-50 p-2 text-sm text-rose-800">{err}</p>}
       {d.lessons.length === 0 && <p className="rounded border p-3 text-sm text-gray-600">No lessons yet.</p>}
       {d.lessons.map((l) => (
         <div key={l.id} className="space-y-1 rounded border p-3 text-sm">

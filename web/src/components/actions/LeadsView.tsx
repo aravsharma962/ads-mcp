@@ -26,7 +26,7 @@ export default function LeadsView({ clientId }: { clientId: string }) {
     <div className="space-y-4">
       <DateRange value={range} onChange={setRange} />
       {loading && <p role="status" className="text-sm text-gray-500">Loading...</p>}
-      {error && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      {error && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-rose-800">{error}</p>}
       {data && (!loading || reload > 0) && (data.tracking === false ? <TrackingNotSetUp clientId={clientId} what="Website leads" /> : (
         <>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">

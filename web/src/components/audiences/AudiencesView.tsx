@@ -48,7 +48,7 @@ export default function AudiencesView({ clientId, isOwner }: { clientId: string;
   });
 
   if (loading) return <p role="status" className="text-sm text-gray-500">Loading...</p>;
-  if (error) return <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">{error}</p>;
+  if (error) return <p role="alert" className="rounded bg-red-50 p-3 text-sm text-rose-800">{error}</p>;
   if (meta.length === 0) return <p className="rounded border p-4 text-sm text-gray-600">Connect a Meta ad account first (Accounts tab).</p>;
   if (!isOwner) return <p className="rounded border p-4 text-sm text-gray-600">Only the agency owner can create audiences.</p>;
 
@@ -58,7 +58,7 @@ export default function AudiencesView({ clientId, isOwner }: { clientId: string;
       <p className="rounded bg-amber-50 p-3 text-sm text-amber-900">
         Audiences do not spend money, but they change your live Meta account. Uploading a customer list (emails or phone numbers) is not supported here.
       </p>
-      {err && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">{err}</p>}
+      {err && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-rose-800">{err}</p>}
       {meta.length > 1 && (
         <label className="block text-sm">Ad account
           <select aria-label="Ad account" className={input} value={acc} onChange={(e) => setAccount(e.target.value)}>
@@ -86,7 +86,7 @@ export default function AudiencesView({ clientId, isOwner }: { clientId: string;
           </label>
         </div>
         {pixelDone
-          ? <p role="status" className="text-sm text-green-700">Audience created. ID {pixelDone.id}</p>
+          ? <p role="status" className="text-sm text-emerald-800">Audience created. ID {pixelDone.id}</p>
           : <button type="button" onClick={createPixel} disabled={busy || !pName.trim() || !/^\d{5,30}$/.test(pixel.trim())} className="rounded bg-black px-3 py-1 text-sm text-white disabled:opacity-50">
               {busy ? "Creating..." : "Create website audience"}
             </button>}
@@ -109,7 +109,7 @@ export default function AudiencesView({ clientId, isOwner }: { clientId: string;
           </label>
         </div>
         {lookDone
-          ? <p role="status" className="text-sm text-green-700">Lookalike created. ID {lookDone.id}</p>
+          ? <p role="status" className="text-sm text-emerald-800">Lookalike created. ID {lookDone.id}</p>
           : <button type="button" onClick={createLookalike} disabled={busy || !lName.trim() || !/^\d{5,30}$/.test(source.trim())} className="rounded bg-black px-3 py-1 text-sm text-white disabled:opacity-50">
               {busy ? "Creating..." : "Create lookalike"}
             </button>}

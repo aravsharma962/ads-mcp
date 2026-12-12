@@ -9,14 +9,14 @@ const DECISION_LABEL: Record<Decision, string> = {
   would_pause: "Would pause", paused: "Paused", skipped: "Skipped", error: "Error", cap_reached: "Limit reached",
 };
 const DECISION_STYLE: Record<Decision, string> = {
-  would_pause: "bg-blue-100 text-blue-800", paused: "bg-green-100 text-green-800", skipped: "bg-gray-100 text-gray-700",
+  would_pause: "bg-blue-100 text-blue-800", paused: "bg-green-100 text-emerald-900", skipped: "bg-gray-100 text-gray-700",
   error: "bg-red-100 text-red-800", cap_reached: "bg-amber-100 text-amber-800",
 };
 
 export default function AutopilotView({ clientId, isOwner }: { clientId: string; isOwner: boolean }) {
   const { data, error, loading } = useApi<AutopilotResponse>(`/api/clients/${clientId}/autopilot`, "Could not load autopilot.");
   if (loading && !data) return <p role="status" className="text-sm text-gray-500">Loading...</p>;
-  if (error) return <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">{error}</p>;
+  if (error) return <p role="alert" className="rounded bg-red-50 p-3 text-sm text-rose-800">{error}</p>;
   if (!data) return null;
   return <Panel clientId={clientId} isOwner={isOwner} data={data} />;
 }
@@ -63,8 +63,8 @@ function Panel({ clientId, isOwner, data }: { clientId: string; isOwner: boolean
       </p>
       {!data.platform_enabled && <p role="status" className="rounded bg-amber-50 p-3 text-sm text-amber-900">Autopilot is switched off for this platform, so nothing runs yet (AUTOPILOT_ENABLED).</p>}
       {!data.writes_enabled && <p role="status" className="rounded bg-amber-50 p-3 text-sm text-amber-900">Changes in Meta are switched off, so Live mode is not available yet.</p>}
-      {err && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">{err}</p>}
-      {saved && <p role="status" className="rounded bg-green-50 p-3 text-sm text-green-800">Saved.</p>}
+      {err && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-rose-800">{err}</p>}
+      {saved && <p role="status" className="rounded bg-emerald-50 p-3 text-sm text-emerald-900">Saved.</p>}
       <section aria-label="Autopilot settings" className="space-y-3 rounded border p-3">
         <label className="block text-sm">Mode
           <select aria-label="Mode" className={input} value={mode} disabled={!isOwner} onChange={(e) => { setMode(e.target.value as AutopilotMode); setConfirm(false); }}>

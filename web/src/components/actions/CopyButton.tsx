@@ -36,8 +36,8 @@ export default function CopyButton({ text, label, className = "" }: { text: stri
   return (
     <span className="inline-flex items-center gap-2">
       <button type="button" onClick={onClick} className={`rounded border px-3 py-1 text-sm print:hidden ${className}`}>{label}</button>
-      {state === "copied" && <span role="status" className="text-sm text-green-700">Copied</span>}
-      {state === "failed" && <span role="alert" className="text-sm text-red-700">Could not copy. Select the text and copy it by hand.</span>}
+      {state === "copied" && <span role="status" className="text-sm text-emerald-800">Copied</span>}
+      {state === "failed" && <span role="alert" className="text-sm text-rose-800">Could not copy. Select the text and copy it by hand.</span>}
     </span>
   );
 }

@@ -30,7 +30,7 @@ export default function BusinessTypeSelect({ clientId, value, canEdit }: { clien
         </select>
       </label>
       <p className="text-xs text-gray-500">Decides which metrics, targets and dashboard columns this client uses. Targets you already saved are kept if you switch back.</p>
-      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+      {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
     </div>
   );
 }

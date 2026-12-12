@@ -1,1 +1,56 @@
 @import "tailwindcss";
+
+/*
+ * Design tokens. Direction: a ledger. Ink-navy cloth (primary), brass (the one accent), cool paper, hairline rules.
+ * Numbers are the hero, so everything is set with tabular figures and the chrome stays quiet.
+ * `bg-black` is remapped to the ink-navy so every existing primary button picks up the new colour.
+ */
+@theme {
+  --font-sans: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --color-black: #1b2a41;
+  --color-brass-100: #f6ecd6;
+  --color-brass-500: #b8892b;
+  --color-brass-700: #7d5a14;
+  --color-gray-50: #f5f6f4;
+  --color-gray-100: #edefec;
+  --color-gray-200: #dde1dc;
+  --color-gray-300: #c9cfc8;
+  --color-gray-400: #98a199;
+  --color-gray-500: #68726a;
+  --color-gray-600: #4f5952;
+  --color-gray-700: #38403a;
+  --color-gray-800: #232a25;
+  --color-gray-900: #161f1a;
+}
+
+@layer base {
+  /* Tailwind 4 draws borders in currentColor (black). Use a hairline instead. */
+  *, ::after, ::before, ::backdrop, ::file-selector-button { border-color: var(--color-gray-200); }
+
+  body {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1, "kern" 1;
+    text-rendering: optimizeLegibility;
+  }
+  h1, h2, h3 { letter-spacing: -0.012em; }
+  p, li { max-width: 75ch; }
+  td p, th p, td li, nav p, nav li, label p { max-width: none; }
+
+  :focus-visible { outline: 2px solid var(--color-brass-500); outline-offset: 2px; }
+  button:not(:disabled), [role="button"], select { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+
+  input:not([type="checkbox"]):not([type="radio"]), select, textarea { background-color: #fff; }
+  input:not([type="checkbox"]):not([type="radio"]):hover, select:hover, textarea:hover { border-color: var(--color-gray-300); }
+  input::placeholder, textarea::placeholder { color: var(--color-gray-400); }
+
+  table { border-collapse: collapse; }
+  thead { background-color: var(--color-gray-50); }
+  th { font-weight: 500; color: var(--color-gray-600); white-space: nowrap; }
+  tbody tr { transition: background-color 120ms; }
+  tbody tr:hover { background-color: color-mix(in srgb, var(--color-gray-100) 55%, transparent); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::after, ::before { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}

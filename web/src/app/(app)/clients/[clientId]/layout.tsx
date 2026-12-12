@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireTenantContext } from "@/lib/tenant";
 import { getOwnedClient } from "@/lib/api";
+import ClientNav from "@/components/nav/ClientNav";
 
 export default async function ClientLayout({
   children,
@@ -16,43 +17,17 @@ export default async function ClientLayout({
   const ctx = await requireTenantContext(db);
   const client = await getOwnedClient(db, ctx.tenantId, clientId);
   if (!client) notFound();
-  const tabs = [
-    ["Dashboard", ""],
-    ["Actions", "/actions"],
-    ["Approvals", "/approvals"],
-    ["Launch", "/launch"],
-    ["Autopilot", "/autopilot"],
-    ["Growth", "/growth"],
-    ["Experiments", "/experiments"],
-    ["Audiences", "/audiences"],
-    ["Creative", "/creative"],
-    ["Competitors", "/competitors"],
-    ["Brain", "/brain"],
-    ["Revenue", "/revenue"],
-    ["Report", "/report"],
-    ["Site pages", "/pages"],
-    ["Leads", "/leads"],
-    ["Targets", "/targets"],
-    ["Accounts", "/accounts"],
-    ["Assistant", "/assistant"],
-    ["Tracking", "/tracking"],
-    ["Profile", "/profile"],
-    ["Plan", "/plan"],
-  ];
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div>
-        <Link href="/clients" className="text-sm text-gray-500">&larr; Clients</Link>
-        <h1 className="text-2xl font-semibold">{client.name}</h1>
+        <Link href="/clients" className="text-sm text-gray-500 hover:text-gray-900">&larr; All clients</Link>
+        <h1 className="mt-1 text-2xl font-semibold tracking-tight">{client.name}</h1>
+        <p className="text-sm text-gray-500">Figures in {client.currency}, dates in {client.timezone} time</p>
       </div>
-      <nav className="flex flex-wrap gap-4 border-b text-sm print:hidden">
-        {tabs.map(([label, path]) => (
-          <Link key={label} href={`/clients/${client.id}${path}`} className="border-b-2 border-transparent px-1 pb-2 hover:border-black">
-            {label}
-          </Link>
-        ))}
-      </nav>
-      {children}
+      <div className="space-y-5 lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-10 lg:space-y-0">
+        <ClientNav clientId={client.id} />
+        <div className="min-w-0">{children}</div>
+      </div>
     </div>
   );
 }

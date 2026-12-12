@@ -35,7 +35,7 @@ export default function LeadStatusSelect({ clientId, sessionId, status, onChange
       <select aria-label="Lead status" value={value} disabled={busy} onChange={(e) => change(e.target.value as LeadStatus)} className="rounded border px-2 py-1 text-sm">
         {LEAD_STATUSES.map((s) => <option key={s} value={s}>{LEAD_STATUS_LABEL[s]}</option>)}
       </select>
-      {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
+      {error && <p role="alert" className="text-xs text-rose-800">{error}</p>}
     </div>
   );
 }

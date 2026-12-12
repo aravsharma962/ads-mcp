@@ -51,9 +51,9 @@ export default function ActionsView({ clientId, isOwner = false }: { clientId: s
       {applyData && !writesEnabled && (
         <p role="status" className="rounded bg-amber-50 p-3 text-sm text-amber-900">Changes in Meta are not enabled on this platform yet. Apply buttons stay disabled.</p>
       )}
-      {applyNote && <p role="status" className="rounded bg-green-50 p-3 text-sm text-green-800">{applyNote}</p>}
+      {applyNote && <p role="status" className="rounded bg-emerald-50 p-3 text-sm text-emerald-900">{applyNote}</p>}
       {loading && <p role="status" className="text-sm text-gray-500">{data ? "Refreshing..." : "Loading..."}</p>}
-      {error && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      {error && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-rose-800">{error}</p>}
       {data && (
         <>
           <p className="text-sm text-gray-600">

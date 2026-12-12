@@ -50,7 +50,7 @@ export default function Dashboard({ clientId, targets, businessType = "ecommerce
         </div>
       </div>
       {loading && <p role="status" className="text-sm text-gray-500">Loading...</p>}
-      {error && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      {error && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-rose-800">{error}</p>}
       {data && !loading && (
         <>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">

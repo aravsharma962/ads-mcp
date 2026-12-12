@@ -22,7 +22,7 @@ export default function ReportView({ clientId }: { clientId: string }) {
   return (
     <div className="space-y-4">
       {loading && <p role="status" className="text-sm text-gray-500">Loading...</p>}
-      {error && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      {error && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-rose-800">{error}</p>}
       {data && !loading && (() => {
         const c = data.currency;
         const { recent: r, previous: p } = data;

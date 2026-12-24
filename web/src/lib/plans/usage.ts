@@ -12,7 +12,7 @@ export async function listAccountIds(db: SupabaseClient, tenantId: string): Prom
   if (error) throw new Error("Could not read clients.");
   const ids = ((clients ?? []) as { id: string }[]).map((c) => c.id);
   if (ids.length === 0) return new Set();
-  const { data, error: e2 } = await db.from("client_accounts").select("external_id").in("client_id", ids);
+  const { data, error: e2 } = await db.from("client_accounts").select("external_id").in("client_id", ids).eq("platform", "meta");
   if (e2) throw new Error("Could not read ad accounts.");
   return new Set(((data ?? []) as { external_id: string }[]).map((r) => r.external_id));
 }

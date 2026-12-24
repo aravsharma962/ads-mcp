@@ -132,7 +132,7 @@ export async function* runChat(input: {
 
   const businessType = normalizeBusinessType((client as { business_type?: unknown }).business_type);
   const targets = await loadTargets(db, clientId, businessType);
-  const { data: accRows } = await db.from("client_accounts").select("external_id").eq("client_id", clientId);
+  const { data: accRows } = await db.from("client_accounts").select("external_id").eq("client_id", clientId).eq("platform", "meta");
   const accounts = ((accRows ?? []) as { external_id: string }[]).map((r) => r.external_id);
   const system = systemPrompt(client as { name: string; currency: string; timezone: string; business_type?: unknown }, targets, accounts.length)
     + (demo ? "\nThis is the demo client: all its numbers are made up for practice. Say so when you give numbers." : "");

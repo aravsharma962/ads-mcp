@@ -28,7 +28,7 @@ export async function fetchPerformance(a: A, client: ClientRow, range: Window, l
     return { currency: demo.currency, tracking: false, accounts: 1, business_type: client.business_type, rows, totals: sumRows(rows, src), unattributed: null };
   }
   const [{ data: accRows }, { data: site }] = await Promise.all([
-    a.db.from("client_accounts").select("external_id").eq("client_id", client.id),
+    a.db.from("client_accounts").select("external_id").eq("client_id", client.id).eq("platform", "meta"),
     a.db.from("sites").select("id").eq("client_id", client.id).maybeSingle(),
   ]);
   const accounts = ((accRows ?? []) as { external_id: string }[]).map((r) => r.external_id);

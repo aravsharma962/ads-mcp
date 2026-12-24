@@ -46,6 +46,7 @@ describe("setup check", () => {
     Object.assign(process.env, { HUB_URL: "https://hub.secret.example", HUB_SERVICE_SECRET: "SECRETVALUE", META_WRITES_ENABLED: "1", AUTOPILOT_ENABLED: "1", ANTHROPIC_API_KEY: "sk-ant-SECRETVALUE", AI_MODEL_CLAUDE: "model-x" });
     hub.callTool.mockResolvedValue({ writes_enabled: true, builder_configured: true, builder_reachable: true, budget_cap_set: true });
     await recordCronRun(db as any, "autopilot", new Date(NOW.getTime() - 3 * 3_600_000));
+    await recordCronRun(db as any, "checks", new Date(NOW.getTime() - 3_600_000));
     const { groups } = await run();
     expect(groups.flatMap((g) => g.items).filter((i) => i.state !== "yes")).toEqual([]);
     expect(JSON.stringify(groups)).not.toMatch(/SECRETVALUE|secret\.example|model-x/);

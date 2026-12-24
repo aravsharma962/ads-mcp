@@ -14,7 +14,7 @@ const WRONG_ACCOUNT = "That ad account is not connected to this client.";
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 async function ownsAccount(a: A, client: ClientRow, account: string): Promise<boolean> {
-  const { data } = await a.db.from("client_accounts").select("external_id").eq("client_id", client.id);
+  const { data } = await a.db.from("client_accounts").select("external_id").eq("client_id", client.id).eq("platform", "meta");
   return ((data ?? []) as { external_id: string }[]).some((r) => r.external_id === account);
 }
 

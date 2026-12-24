@@ -67,12 +67,12 @@ async function bump(svc: SupabaseClient, clientId: string, reason: "no_consent" 
   try { await svc.rpc("bump_meta_feedback", { p_client: clientId, p_reason: reason }); } catch { /* a missed count is fine */ }
 }
 
-/** Puts one consented, stored event in the queue. True when there is nothing left to do (including "not switched on"). */
-export async function enqueueEvent(svc: SupabaseClient, tenantId: string, clientId: string, e: ParsedEvent, nowMs: number): Promise<boolean> {
+/** Puts one consented, stored event in the queue. `told`: Meta heard this stage of this lead another way, so it only gets a skipped row. True when there is nothing left to do (including "not switched on"). */
+export async function enqueueEvent(svc: SupabaseClient, tenantId: string, clientId: string, e: ParsedEvent, nowMs: number, told = false): Promise<boolean> {
   try {
     const s = await loadFeedbackSettings(svc, clientId);
     if (s === null || s === "missing" || s.enabled !== true) return true;
-    const reason: FeedbackReason | null = !e.meta_lead_id ? "no_lead_id" : nowMs - Date.parse(e.event_time) > MAX_EVENT_AGE_MS ? "too_old" : null;
+    const reason: FeedbackReason | null = told ? "already_sent" : !e.meta_lead_id ? "no_lead_id" : nowMs - Date.parse(e.event_time) > MAX_EVENT_AGE_MS ? "too_old" : null;
     const at = new Date(nowMs).toISOString();
     const { error } = await svc.from(QUEUE).insert({
       tenant_id: tenantId, client_id: clientId, event_name: e.event_name, dedup_key: e.dedup_key, event_time: e.event_time,

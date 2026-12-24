@@ -51,8 +51,18 @@ export async function removeDemoClient(svc: SupabaseClient, tenantId: string): P
   if (isNotMigrated(error)) return { ok: false, status: 409, error: NEEDS_MIGRATION };
   if (error) return { ok: false, status: 500, error: "Could not remove the demo client. Try again." };
   if (!data) return { ok: false, status: 404, error: "There is no demo client to remove." };
-  const r = await svc.rpc("remove_demo_client", { p_tenant: tenantId, p_client: (data as { id: string }).id });
+  const id = (data as { id: string }).id;
+  // Read before the rows go: afterwards nothing would know these files any more, and they would fill the storage for good.
+  const files = await Promise.all((["creative_images", "creative_videos"] as const).map(async (table) => {
+    const q = await svc.from(table).select("storage_path").eq("client_id", id).limit(1000);       // an error: the table is not there yet
+    return { bucket: table.replace("_", "-"), paths: ((q.data ?? []) as { storage_path: string }[]).map((x) => x.storage_path) };
+  }));
+  const r = await svc.rpc("remove_demo_client", { p_tenant: tenantId, p_client: id });
   if (isNotMigrated(r.error)) return { ok: false, status: 409, error: NEEDS_MIGRATION };
   if (r.error || r.data !== 1) return { ok: false, status: 500, error: "Could not remove the demo client. Try again." };
+  await Promise.all(files.filter((f) => f.paths.length > 0).map(async (f) => {
+    const gone = await svc.storage.from(f.bucket).remove(f.paths).catch(() => ({ error: true }));
+    if (gone.error) console.error("demo files were not deleted");
+  }));
   return { ok: true };
 }

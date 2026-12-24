@@ -10,12 +10,21 @@ const str = (v: unknown): string | null => (typeof v === "string" && v !== "" ? 
 
 /** A client that has never set up ENTYLO or the tracker simply has no rows, so these return empty lists. */
 export async function loadQualityEvents(db: SupabaseClient, clientId: string, b: Bounds): Promise<{ events: QualityEvent[]; truncated: boolean }> {
-  const { rows, truncated } = await fetchAllRows<Record<string, unknown>>((from, to) =>
-    db.from("conversion_events").select("dedup_key, lead_ref, ad_id, event_name, event_time")
-      .eq("client_id", clientId).gte("event_time", b.gte).lte("event_time", b.lte).order("id").range(from, to)
-      .then((r) => (isMissing(r.error) ? { data: [], error: null } : r)));
+  const COLS = "dedup_key, lead_ref, ad_id, event_name, event_time";
+  let cols = `${COLS}, meta_lead_id`;
+  const page = (from: number, to: number) => db.from("conversion_events").select(cols)
+    .eq("client_id", clientId).gte("event_time", b.gte).lte("event_time", b.lte).order("id").range(from, to);
+  const { rows, truncated } = await fetchAllRows<Record<string, unknown>>(async (from, to) => {
+    let r = await page(from, to);
+    if (isMissing(r.error) && cols !== COLS) { cols = COLS; r = await page(from, to); }     // before migration 014
+    return isMissing(r.error) ? { data: [], error: null } : r;
+  });
+  // ENTYLO and the lead inbox can each report on the same Meta lead under their own reference: that is one person.
+  const refs = new Map<string, string>();
+  for (const r of rows) { const m = str(r.meta_lead_id), l = str(r.lead_ref); if (m && l && !refs.has(m)) refs.set(m, l); }
+  const personOf = (r: Record<string, unknown>) => refs.get(str(r.meta_lead_id) ?? "") ?? str(r.lead_ref);
   const events = rows.filter((r) => (EVENT_NAMES as readonly unknown[]).includes(r.event_name)).map((r) => ({
-    dedup_key: String(r.dedup_key), lead_ref: str(r.lead_ref), ad_id: str(r.ad_id),
+    dedup_key: String(r.dedup_key), lead_ref: personOf(r), ad_id: str(r.ad_id),
     event_name: r.event_name as QualityEvent["event_name"], event_time: String(r.event_time),
   }));
   return { events, truncated };

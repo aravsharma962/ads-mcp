@@ -71,7 +71,7 @@ export function pixelRule(pixelId: string, event: string, days: number): string 
 export async function createAudience(a: { ctx: { tenantId: string }; db: SupabaseClient }, client: ClientRow, input: AudienceInput): Promise<AudienceResult> {
   if (isDemo(client)) return fail(409, DEMO_BLOCKED);
   if (!audiencesEnabled()) return fail(409, AUDIENCE_NOT_ENABLED);
-  const { data } = await a.db.from("client_accounts").select("external_id").eq("client_id", client.id);
+  const { data } = await a.db.from("client_accounts").select("external_id").eq("client_id", client.id).eq("platform", "meta");
   const mine = ((data ?? []) as { external_id: string }[]).map((r) => r.external_id);
   if (!mine.includes(input.account)) return fail(404, "That ad account is not connected to this client.");
 

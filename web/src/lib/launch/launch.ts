@@ -7,6 +7,8 @@ import { callTool } from "@/lib/hub";
 import { getLatestProfile } from "@/lib/profile/store";
 import { idInText } from "./id-in-text";
 import { HOUSING_REFUSED, clientTexts, housingCountries, looksLikeProperty } from "./property";
+import { createServiceClient } from "@/lib/supabase/service";
+import { readyForAd } from "@/lib/video/for-ad";
 import { CountryCode, Interest, MAX_INTERESTS, MAX_PLACES, Place, buildTargeting, placesProblem, reachOf } from "./targeting";
 
 export const NOT_ENABLED = "Creating campaigns in Meta is not enabled on this platform yet.";
@@ -77,11 +79,15 @@ export const LaunchBody = z.discriminatedUnion("step", [
   z.object({
     step: z.literal("ad"), account: Account, ad_set_id: z.string().regex(/^\d{5,30}$/), name: Name,
     destination: Destination, lead_form_id: z.string().regex(/^\d{5,30}$/).optional(), countries: Reach,
-    page_id: z.string().regex(/^\d{5,30}$/), image_url: HttpsUrl, link_url: HttpsUrl.optional(),
+    page_id: z.string().regex(/^\d{5,30}$/), image_url: HttpsUrl.optional(),
+    /** A video of this client's library that was sent to Meta before. Instead of image_url. */
+    video: z.string().uuid().optional(), link_url: HttpsUrl.optional(),
     message: z.string().trim().min(1).max(500), headline: z.string().trim().min(1).max(100),
     call_to_action_type: z.enum(CTAS).optional(),
   }).superRefine((v, ctx) => {
     const bad = (message: string) => ctx.addIssue({ code: "custom", message });
+    if (!v.image_url && !v.video) bad("choose a picture or a video");
+    if (v.image_url && v.video) bad("choose a picture or a video, not both");
     if (v.destination === "website") {
       if (!v.link_url) bad("the website link is needed");
       if (!v.call_to_action_type) bad("choose a button");
@@ -138,13 +144,13 @@ async function housingProblem(a: { ctx: { tenantId: string }; db: SupabaseClient
 export async function launch(a: { ctx: { tenantId: string }; db: SupabaseClient }, client: ClientRow, input: LaunchInput): Promise<LaunchResult> {
   if (isDemo(client)) return fail(409, DEMO_BLOCKED);
   if (!launchEnabled()) return fail(409, NOT_ENABLED);
-  const { data } = await a.db.from("client_accounts").select("external_id").eq("client_id", client.id);
+  const { data } = await a.db.from("client_accounts").select("external_id").eq("client_id", client.id).eq("platform", "meta");
   const mine = ((data ?? []) as { external_id: string }[]).map((r) => r.external_id);
   if (!mine.includes(input.account)) return fail(404, "That ad account is not connected to this client.");
 
   const housing = await housingProblem(a, client, input);
   if (housing) return housing;
-  if (input.step === "ad") return launchAd(a, input);
+  if (input.step === "ad") return launchAd(a, client, input);
   let tool: string;
   let args: Record<string, unknown>;
   if (input.step === "campaign") {
@@ -187,13 +193,20 @@ export async function launch(a: { ctx: { tenantId: string }; db: SupabaseClient 
 }
 
 /** Two calls: creative, then the PAUSED ad. If the ad fails the creative id is shown so nothing is lost silently. */
-async function launchAd(a: { ctx: { tenantId: string } }, i: Extract<LaunchInput, { step: "ad" }>): Promise<LaunchResult> {
+async function launchAd(a: { ctx: { tenantId: string }; db: SupabaseClient }, client: ClientRow, i: Extract<LaunchInput, { step: "ad" }>): Promise<LaunchResult> {
+  let media: Record<string, string> = { image_url: i.image_url ?? "" };
+  if (i.video) {
+    // Meta's id and the cover come from our own records, never from the request.
+    const v = await readyForAd(a.db, createServiceClient(), { tenantId: a.ctx.tenantId, clientId: client.id, account: i.account, video: i.video });
+    if (!v.ok) return fail(v.status, v.error);
+    media = v.value.cover ? { video_id: v.value.metaVideoId, image_url: v.value.cover } : { video_id: v.value.metaVideoId };
+  }
   let creativeId: string | null = null;
   try {
     const c = await callTool(a.ctx.tenantId, "meta_build", {
       external_id: i.account, tool: "ads_create_ad_creative",
       arguments: {
-        name: i.name, page_id: i.page_id, image_url: i.image_url, message: i.message, headline: i.headline,
+        name: i.name, page_id: i.page_id, ...media, message: i.message, headline: i.headline,
         // Meta sets the link of form and WhatsApp ads itself; the builder refuses link_url there.
         ...(i.destination === "website" ? { link_url: i.link_url, call_to_action_type: i.call_to_action_type }
           : i.destination === "form" ? { destination: { type: "lead_form", lead_form_id: i.lead_form_id }, call_to_action_type: i.call_to_action_type }

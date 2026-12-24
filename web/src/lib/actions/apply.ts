@@ -140,7 +140,7 @@ export async function applyAction(a: A, client: ClientRow, input: { ad_id: strin
   const ad = data.actions.find((x) => x.ad_id === input.ad_id);
   if (!ad) return fail(404, "That ad was not found in the current data. Refresh the page and try again.");
 
-  const { data: accRows } = await a.db.from("client_accounts").select("external_id").eq("client_id", client.id);
+  const { data: accRows } = await a.db.from("client_accounts").select("external_id").eq("client_id", client.id).eq("platform", "meta");
   const accounts = demo ? [DEMO_ACCOUNT] : ((accRows ?? []) as { external_id: string }[]).map((r) => r.external_id);
   if (accounts.length === 0) return fail(409, "No ad account is connected to this client.");
 

@@ -8,6 +8,22 @@ export function idInText(text: string): string | null {
   return /^[^\n]*\bcreated\b[^\n]*\r?\nID: (\d{5,30})(?=\r?\n|$)/i.exec(t)?.[1] ?? null;
 }
 
+/** "Video uploaded successfully!\nID: 123\nName: ...": the id is always on the second line, before any text we sent. */
+export function videoIdInText(data: unknown): string | null {
+  return typeof data === "string" ? /^Video uploaded successfully!\r?\nID: (\d{5,30})(?=\r?\n|$)/.exec(data.trim())?.[1] ?? null : null;
+}
+
+/** The processing state from the video look-up: a short summary, then the same object as indented JSON. Only "id" and "status" are ever asked for. */
+export function videoStatusInText(data: unknown, id: string): string | null {
+  if (typeof data !== "string") return null;
+  const lines = data.split(/\r?\n/), from = lines.lastIndexOf("{");
+  if (from < 0) return null;
+  try {
+    const o = JSON.parse(lines.slice(from).join("\n")) as { id?: unknown; status?: { video_status?: unknown } };
+    return String(o.id) === id && typeof o.status?.video_status === "string" ? o.status.video_status.toLowerCase() : null;
+  } catch { return null; }
+}
+
 /**
  * Search and list tools answer with a readable summary and then the same rows as indented JSON:
  * "2 location(s) for "x":\n\n• ...\n[\n  {...}\n]", sometimes with a closing "--- End ..." line.

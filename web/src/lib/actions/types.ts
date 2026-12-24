@@ -70,6 +70,8 @@ export type ReportResponse = {
   outcome?: ReportOutcome; headline?: string; goal?: string | null;
   changes?: string[];                    // what was changed from this app in the period, in plain words
   branding?: ReportBranding | null;      // null until the agency sets it up
+  /** Google Ads totals for the same days, never added to the Meta numbers. Absent without a Google account. */
+  google?: { spend: number; results: number; cost: number | null }; google_failed?: boolean;
 };
 export const REPORT_OUTCOMES = ["hit", "missed", "no_results", "no_target", "no_data"] as const;
 export type ReportOutcome = (typeof REPORT_OUTCOMES)[number];

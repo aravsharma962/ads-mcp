@@ -19,6 +19,7 @@ export const SnapshotSchema: z.ZodType<ClientReport> = z.object({
     name: z.string().max(80).nullable(), accent: z.string().regex(/^#[0-9a-f]{6}$/).refine(readable),
     logo: z.string().max(280_100).regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/).nullable(), contact: z.string().max(160).nullable(),
   }).strict(),
+  google: z.object({ spend: Amount, conversions: Amount, cost: Amount.nullable() }).strict().optional(),
 }).strict();
 
 export function readSnapshot(v: unknown): ClientReport | null {

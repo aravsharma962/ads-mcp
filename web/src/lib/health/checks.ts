@@ -21,6 +21,11 @@ export const MIGRATION_PROBES: { file: string; table: string; column?: string }[
   { file: "015_reports.sql", table: "report_settings" },
   { file: "016_creative_images.sql", table: "creative_concepts" },
   { file: "017_demo_reduce.sql", table: "cron_heartbeats" },
+  { file: "018_bulk_ads.sql", table: "bulk_jobs" },
+  { file: "019_creative_videos.sql", table: "creative_videos" },
+  { file: "020_overview_alerts.sql", table: "client_snapshots" },
+  { file: "021_lead_inbox.sql", table: "inbox_leads" },
+  { file: "022_google_ads.sql", table: "google_connections", column: "tenant_id" },
 ];
 /** The autopilot job runs every 3 hours. Two missed runs mean something is wrong. */
 const CRON_LATE_MS = 7 * 3_600_000;
@@ -68,19 +73,18 @@ async function hubItems(tenantId: string): Promise<HealthItem[]> {
   }
 }
 
-async function cronItem(svc: SupabaseClient, now: Date): Promise<HealthItem> {
-  const label = "Autopilot schedule ran in the last 7 hours";
-  const fix = "Set CRON_SECRET in the web project, add CRON_SECRET and AUTOPILOT_URL as GitHub secrets, then run the autopilot workflow once by hand.";
+async function cronItem(svc: SupabaseClient, now: Date, id: string, name: string, workflow: string, label: string, lateMs: number): Promise<HealthItem> {
+  const fix = `Set CRON_SECRET in the web project, add CRON_SECRET and AUTOPILOT_URL as GitHub secrets, then run the ${workflow} workflow once by hand.`;
   try {
-    const { data, error } = await svc.from("cron_heartbeats").select("last_run_at").eq("name", "autopilot").maybeSingle();
-    if (error) return item("cron", label, "unknown", isNotMigrated(error) ? "Run 017_demo_reduce.sql first, then this can be checked." : "The database did not answer. Reload this page in a minute.");
-    if (!data) return item("cron", label, "no", fix);
+    const { data, error } = await svc.from("cron_heartbeats").select("last_run_at").eq("name", name).maybeSingle();
+    if (error) return item(id, label, "unknown", isNotMigrated(error) ? "Run 017_demo_reduce.sql first, then this can be checked." : "The database did not answer. Reload this page in a minute.");
+    if (!data) return item(id, label, "no", fix);
     const age = now.getTime() - Date.parse((data as { last_run_at: string }).last_run_at);
-    if (age < CRON_LATE_MS) return item("cron", label, "yes", "");
+    if (age < lateMs) return item(id, label, "yes", "");
     const hours = Math.floor(age / 3_600_000);
-    return item("cron", label, "no", `The last run was ${hours < 48 ? `${hours} hours` : `${Math.floor(hours / 24)} days`} ago. Open Actions on GitHub and look at the autopilot workflow.`);
+    return item(id, label, "no", `The last run was ${hours < 48 ? `${hours} hours` : `${Math.floor(hours / 24)} days`} ago. Open Actions on GitHub and look at the ${workflow} workflow.`);
   } catch {
-    return item("cron", label, "unknown", "The database did not answer. Reload this page in a minute.");
+    return item(id, label, "unknown", "The database did not answer. Reload this page in a minute.");
   }
 }
 
@@ -92,7 +96,8 @@ function aiItem(): HealthItem {
 
 /** Service-role client; the caller has already checked the owner. */
 export async function collectHealth(svc: SupabaseClient, tenantId: string, now = new Date()): Promise<HealthGroup[]> {
-  const [hub, migrations, cron] = await Promise.all([hubItems(tenantId), Promise.all(MIGRATION_PROBES.map((p) => probe(svc, p))), cronItem(svc, now)]);
+  const [hub, migrations, cron, checks] = await Promise.all([hubItems(tenantId), Promise.all(MIGRATION_PROBES.map((p) => probe(svc, p))), cronItem(svc, now, "cron", "autopilot", "autopilot", "Autopilot schedule ran in the last 7 hours", CRON_LATE_MS),
+    cronItem(svc, now, "cron_checks", "checks", "jobs", "Alerts and leads schedule ran in the last 3 hours", 3 * 3_600_000)]);
   const [dataService, builder, cap, hubWrites] = hub;
   return [
     { title: "Services", items: [dataService, builder, cap, aiItem()] },
@@ -102,6 +107,7 @@ export async function collectHealth(svc: SupabaseClient, tenantId: string, now =
       hubWrites,
       item("autopilot", "Autopilot switched on", on(autopilotEnabled()), "Set AUTOPILOT_ENABLED to 1 in the web project when you want dry runs. See docs/autopilot.md."),
       cron,
+      checks,
     ] },
   ];
 }

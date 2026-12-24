@@ -26,7 +26,7 @@ export function redactText(text: string, extra: string[] = []): string {
     .slice(0, 500);
 }
 
-type Init = { method?: string; body?: unknown; redact?: string[]; headers?: Record<string, string> };
+type Init = { method?: string; body?: unknown; redact?: string[]; headers?: Record<string, string>; timeoutMs?: number };
 
 /**
  * Server-to-server call to the hub internal API. The tenant id must come from the verified session.
@@ -47,7 +47,7 @@ export async function hubFetch(tenantId: string, path: string, init: Init = {}):
       method: init.method ?? "GET",
       headers,
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(init.timeoutMs ?? TIMEOUT_MS),
       cache: "no-store",
     });
   } catch {
@@ -92,8 +92,9 @@ export async function listTools(tenantId: string): Promise<HubTool[]> {
   return Array.isArray(body) ? body : [];
 }
 
-export async function callTool(tenantId: string, name: string, args: Record<string, unknown>): Promise<any> {
-  const { body } = await hubFetch(tenantId, "/internal/tools/call", { method: "POST", body: { name, arguments: args } });
+/** `timeoutMs` is for the few calls Meta answers slowly (it fetches a video first). */
+export async function callTool(tenantId: string, name: string, args: Record<string, unknown>, timeoutMs?: number): Promise<any> {
+  const { body } = await hubFetch(tenantId, "/internal/tools/call", { method: "POST", body: { name, arguments: args }, timeoutMs });
   if (body && typeof body.error === "string") throw new HubError(200, redactText(body.error));
   const result = body?.result;
   // Tools report their own failures as {"error": "..."} inside the result (for example access denied).

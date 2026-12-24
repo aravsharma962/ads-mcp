@@ -78,9 +78,9 @@ const sameInstant = (a: unknown, b: unknown) => { const x = Date.parse(String(a)
  * The identical event again is "duplicate" (harmless retry); the same identity with a different time, amount or currency
  * is "conflict": we keep the first one and tell the sender, rather than silently dropping a changed sale.
  */
-export async function insertEvent(svc: SupabaseClient, tenantId: string, clientId: string, e: ParsedEvent): Promise<"created" | "duplicate" | "conflict" | "error"> {
+export async function insertEvent(svc: SupabaseClient, tenantId: string, clientId: string, e: ParsedEvent, source: "entylo" | "inbox" = "entylo"): Promise<"created" | "duplicate" | "conflict" | "error"> {
   const row: Record<string, unknown> = {
-    tenant_id: tenantId, client_id: clientId, source: "entylo", dedup_key: e.dedup_key, lead_ref: e.lead_ref,
+    tenant_id: tenantId, client_id: clientId, source, dedup_key: e.dedup_key, lead_ref: e.lead_ref,
     campaign_id: e.campaign_id, adset_id: e.adset_id, ad_id: e.ad_id, event_name: e.event_name, event_time: e.event_time,
     revenue: e.revenue, currency: e.currency,
   };

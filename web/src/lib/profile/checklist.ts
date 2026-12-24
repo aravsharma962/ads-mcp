@@ -13,7 +13,7 @@ function must(r: Res): unknown[] {
  */
 export async function buildChecklist(svc: SupabaseClient, tenantId: string, clientId: string, opts: { demo?: boolean } = {}): Promise<Checklist> {
   const [accounts, sites, targets, profiles, members] = await Promise.all([
-    svc.from("client_accounts").select("external_id").eq("client_id", clientId).limit(1),
+    svc.from("client_accounts").select("external_id").eq("client_id", clientId).eq("platform", "meta").limit(1),
     svc.from("sites").select("id").eq("client_id", clientId).limit(1),
     svc.from("targets").select("metric").eq("client_id", clientId).limit(1),
     svc.from("business_profiles").select("version").eq("tenant_id", tenantId).eq("client_id", clientId).limit(1),

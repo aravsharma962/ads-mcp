@@ -24,7 +24,7 @@ async function usedElsewhere(db: SupabaseClient, tenantId: string, clientId: str
   const { data: mine } = await db.from("clients").select("id").eq("tenant_id", tenantId);
   const ids = ((mine ?? []) as { id: string }[]).map((c) => c.id).filter((id) => id !== clientId);
   if (ids.length === 0) return false;
-  const { data } = await db.from("client_accounts").select("client_id").in("client_id", ids).eq("external_id", externalId);
+  const { data } = await db.from("client_accounts").select("client_id").in("client_id", ids).eq("external_id", externalId).eq("platform", "meta");
   return ((data ?? []) as unknown[]).length > 0;
 }
 
@@ -35,7 +35,7 @@ export async function GET(_req: Request, { params }: Ctx) {
   if (!client) return notFound();
   // A stand-in, so the New campaign and Audiences forms can be looked at. Nothing accepts it.
   if (isDemo(client)) return json({ accounts: [{ platform: "meta", external_id: DEMO_ACCOUNT }], currency: client.currency, timezone: client.timezone });
-  const { data } = await a.db.from("client_accounts").select("platform, external_id").eq("client_id", client.id);
+  const { data } = await a.db.from("client_accounts").select("platform, external_id").eq("client_id", client.id).eq("platform", "meta");
   const accounts = ((data ?? []) as { platform: string; external_id: string }[]).map((r) => ({ platform: r.platform, external_id: r.external_id }));
   return json({ accounts, currency: client.currency, timezone: client.timezone });
 }
@@ -54,7 +54,7 @@ export async function POST(request: Request, { params }: Ctx) {
   const { account, token } = parsed.data;
 
   const { data: existing } = await a.db
-    .from("client_accounts").select("external_id").eq("client_id", client.id).eq("external_id", account).maybeSingle();
+    .from("client_accounts").select("external_id").eq("client_id", client.id).eq("platform", "meta").eq("external_id", account).maybeSingle();
   if (existing) return json({ error: "This ad account is already connected to this client." }, 409);
 
   // Plan limit. Does nothing unless the platform has switched plan enforcement on (PLAN_ENFORCEMENT=1).
@@ -135,9 +135,9 @@ export async function DELETE(request: Request, { params }: Ctx) {
   const externalId = normAccount(new URL(request.url).searchParams.get("external_id") ?? "");
   if (!externalId) return notFound();
   const { data: row } = await a.db
-    .from("client_accounts").select("external_id").eq("client_id", client.id).eq("external_id", externalId).maybeSingle();
+    .from("client_accounts").select("external_id").eq("client_id", client.id).eq("platform", "meta").eq("external_id", externalId).maybeSingle();
   if (!row) return notFound();
-  await a.db.from("client_accounts").delete().eq("client_id", client.id).eq("external_id", externalId);
+  await a.db.from("client_accounts").delete().eq("client_id", client.id).eq("platform", "meta").eq("external_id", externalId);
   if (!(await usedElsewhere(a.db, a.ctx.tenantId, client.id, externalId))) {
     try { await removeAccount(a.ctx.tenantId, externalId); } catch { /* connection may already be gone */ }
   }

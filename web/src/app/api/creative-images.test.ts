@@ -31,7 +31,8 @@ import { POST as linkPost } from "./clients/[clientId]/creative/images/[imageId]
 import { ImageRefusedError } from "@/lib/creative/image-provider";
 import { safeHttpsUrl } from "@/lib/launch/launch";
 
-const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...new Array(24).fill(1)]);
+// A real 1 x 1 picture: a file with only a header is refused.
+const PNG = new Uint8Array(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64"));
 let db: FakeDb;
 let clock = Date.parse("2026-12-12T10:00:00.000Z");
 const list = (c = CA) => listGet(req("/x"), params({ clientId: c }));
@@ -70,6 +71,14 @@ describe("upload", () => {
   });
   it("goes by the first bytes, not the header: scripts, SVG and GIF are refused", async () => {
     for (const bad of ["<svg xmlns='http://www.w3.org/2000/svg'><script/></svg>", "<html>hello hello hello</html>", "GIF89a.................", ""]) expect((await upload(bad)).status).toBe(415);
+    expect(state.files.size).toBe(0);
+  });
+  it("refuses a picture that is only a header or was cut off, and says so", async () => {
+    for (const bad of [new Uint8Array([...PNG.slice(0, 8), ...new Array(24).fill(1)]), PNG.slice(0, 33), PNG.slice(0, PNG.length - 12)]) {
+      const r = await upload(bad);
+      expect(r.status).toBe(415);
+      expect((await r.json()).error).toMatch(/damaged/);
+    }
     expect(state.files.size).toBe(0);
   });
   it("refuses more than 5 MB, also when no size is announced", async () => {

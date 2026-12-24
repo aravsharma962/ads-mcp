@@ -2,7 +2,7 @@ import { json } from "@/lib/api";
 import { createServiceClient } from "@/lib/supabase/service";
 import { createLimiter } from "@/lib/ratelimit";
 import { gate } from "@/lib/creative/http";
-import { readLimited, sniffImage } from "@/lib/creative/image-bytes";
+import { checkImage, readLimited, sniffImage } from "@/lib/creative/image-bytes";
 import { imagesOn, monthlyImageCap } from "@/lib/creative/image-provider";
 import { checkRoom, imagesThisMonth, imageView, listImages, saveImage } from "@/lib/creative/image-store";
 import { MAX_UPLOAD_BYTES, type ImagesResponse } from "@/lib/creative/image-types";
@@ -36,8 +36,8 @@ export async function POST(request: Request, { params }: Ctx) {
   if (!room.ok) return json({ error: room.error }, room.status);
   const bytes = await readLimited(request, MAX_UPLOAD_BYTES);
   if (!bytes) return json({ error: "The image can be at most 5 MB." }, 413);
-  const mime = sniffImage(bytes);
-  if (!mime) return json({ error: "Use a PNG, JPEG or WebP image." }, 415);
+  const mime = checkImage(bytes);
+  if (!mime) return json({ error: sniffImage(bytes) ? "This picture is damaged or did not arrive completely. Open it, save it again and upload that." : "Use a PNG, JPEG or WebP image." }, 415);
   const r = await saveImage(createServiceClient(), { tenantId: g.a.ctx.tenantId, clientId: g.client.id, userId: g.a.ctx.userId }, { bytes, mime, source: source.data });
   return r.ok ? json({ image: imageView(r.value) }, 201) : json({ error: r.error }, r.status);
 }

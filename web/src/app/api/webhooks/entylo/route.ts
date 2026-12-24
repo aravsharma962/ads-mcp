@@ -3,6 +3,7 @@ import { createLimiter } from "@/lib/ratelimit";
 import { createServiceClient } from "@/lib/supabase/service";
 import { eraseEvent, insertEvent, readCappedBody } from "@/lib/revenue/store";
 import { cancelForWithdrawal, enqueueEvent } from "@/lib/revenue/meta-feedback";
+import { handOverToEntylo, stopSharing } from "@/lib/leadbox/outcomes";
 import { MAX_BODY_BYTES, deriveSecret, parseEvent, timestampOk, verifySignature } from "@/lib/revenue/webhook";
 
 /**
@@ -66,16 +67,19 @@ export async function POST(request: Request) {
   if (!parsed.event.consent) {
     // Stop anything still waiting for Meta first: if the erase then fails, ENTYLO retries and nothing has gone out.
     const cancelled = await cancelForWithdrawal(svc, clientId.toLowerCase(), parsed.event);
-    if (cancelled === null) return json({ error: "Could not save the event." }, 500);
+    if (cancelled === null || !(await stopSharing(svc, clientId.toLowerCase(), parsed.event.meta_lead_id))) return json({ error: "Could not save the event." }, 500);
     const erased = await eraseEvent(svc, clientId.toLowerCase(), parsed.event.event_name, parsed.event.dedup_key);
     if (erased === null) return json({ error: "Could not save the event." }, 500);
     return json(erased > 0 ? { accepted: true, stored: false, erased: true } : { accepted: true, stored: false }, 202);
   }
 
   const result = await insertEvent(svc, tenantId, clientId.toLowerCase(), parsed.event);
+  // The same stage marked in the lead inbox gives way to ENTYLO's event, so nobody is counted, or sent to Meta, twice.
+  const inbox = result === "created" || result === "duplicate" ? await handOverToEntylo(svc, clientId.toLowerCase(), parsed.event) : "none";
+  if (inbox === null) return json({ error: "Could not save the event." }, 500);
   // A failure here answers 500, so ENTYLO sends the event again and it is queued then (the event itself is a duplicate).
   if ((result === "created" || result === "duplicate")
-    && !(await enqueueEvent(svc, tenantId, clientId.toLowerCase(), parsed.event, Date.now()))) return json({ error: "Could not save the event." }, 500);
+    && !(await enqueueEvent(svc, tenantId, clientId.toLowerCase(), parsed.event, Date.now(), inbox === "told"))) return json({ error: "Could not save the event." }, 500);
   if (result === "created") return json({ ok: true }, 201);
   if (result === "duplicate") return json({ ok: true, duplicate: true }, 200);
   if (result === "conflict") return json({ error: "conflict" }, 409);

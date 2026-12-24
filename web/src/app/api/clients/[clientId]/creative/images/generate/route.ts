@@ -3,7 +3,7 @@ import { json, readJson } from "@/lib/api";
 import { createServiceClient } from "@/lib/supabase/service";
 import { createLimiter } from "@/lib/ratelimit";
 import { gate } from "@/lib/creative/http";
-import { sniffImage } from "@/lib/creative/image-bytes";
+import { checkImage } from "@/lib/creative/image-bytes";
 import { buildImagePrompt, checkImagePrompt, IMAGE_PROMPT_MAX, IMAGE_PROMPT_MIN } from "@/lib/creative/image-policy";
 import { generateImage, ImageRefusedError, imagesOn, monthlyImageCap } from "@/lib/creative/image-provider";
 import { checkRoom, imageView, releaseImage, reserveImage, saveImage } from "@/lib/creative/image-store";
@@ -44,7 +44,7 @@ export async function POST(request: Request, { params }: Ctx) {
     // It may have been charged, so it stays counted.
     return json({ error: "The image service did not finish. This try still counts towards the monthly limit." }, 502);
   }
-  const mime = sniffImage(bytes);
+  const mime = checkImage(bytes);
   if (!mime) return json({ error: "The image service returned something that is not a picture. Try again." }, 502);
   const r = await saveImage(svc, { tenantId, clientId: g.client.id, userId }, { bytes, mime, source: "generated", prompt: parsed.data.prompt });
   return r.ok ? json({ image: imageView(r.value) }, 201) : json({ error: r.error }, r.status);

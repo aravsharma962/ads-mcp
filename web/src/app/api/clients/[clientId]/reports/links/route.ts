@@ -16,6 +16,7 @@ const NO_STORE = { "cache-control": "no-store" };
 const Body = z.object({
   days: z.union(LINK_DAYS.map((d) => z.literal(d))),
   next_steps: z.array(z.string().trim().min(1).max(MAX_STEP_CHARS)).max(MAX_STEPS).default([]),
+  include_google: z.boolean().default(true),
 }).strict();
 const perTenant = createLimiter({ limit: 30, windowMs: 60 * 60_000 });
 
@@ -52,7 +53,7 @@ export async function POST(request: Request, { params }: Ctx) {
   if (report.ad_account === false) return json({ error: "Connect an ad account first. There is nothing to share yet." }, 409);
   try {
     const made = await createLink(createServiceClient(), {
-      tenantId: a.ctx.tenantId, clientId: client.id, userId: a.ctx.userId, report: toClientReport(report, parsed.data.next_steps), days: parsed.data.days,
+      tenantId: a.ctx.tenantId, clientId: client.id, userId: a.ctx.userId, report: toClientReport(report, parsed.data.next_steps, parsed.data.include_google), days: parsed.data.days,
     });
     if (made === "limit") return json({ error: `This client already has ${MAX_ACTIVE_LINKS} working links. Stop one first.` }, 409);
     return json({ path: `/r/${made.token}`, link: made.link }, 201, NO_STORE);

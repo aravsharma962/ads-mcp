@@ -76,6 +76,15 @@ async function runDecision(id: string, ad_id: string, action: string) {
   return { status: x.status, body: await x.json(), decision: d };
 }
 
+it("removing the demo client also deletes its own pictures and videos from the file storage, and nobody else's", async () => {
+  const id = await makeDemo(), files: [string, string[]][] = [];
+  (db as any).storage = { from: (bucket: string) => ({ remove: async (paths: string[]) => { files.push([bucket, paths]); return { data: [], error: null }; } }) };
+  db.tables.creative_videos = [{ client_id: id, storage_path: "a/demo/v1" }, { client_id: CA, storage_path: "a/real/v2" }];
+  db.tables.creative_images = [{ client_id: id, storage_path: "a/demo/i1" }];
+  expect((await demoDelete(req("/api/demo", { method: "DELETE" }))).status).toBe(200);
+  expect(files.sort()).toEqual([["creative-images", ["a/demo/i1"]], ["creative-videos", ["a/demo/v1"]]]);
+});
+
 describe("add and remove the demo client", () => {
   it("owner only, same origin only, one per agency, clearly marked", async () => {
     state.user = null;

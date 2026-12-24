@@ -3,35 +3,31 @@ import { createClient } from "@/lib/supabase/server";
 import { requireTenantContext } from "@/lib/tenant";
 import NewClientForm from "@/components/NewClientForm";
 import DemoClient from "@/components/DemoClient";
+import ClientsOverview from "@/components/overview/ClientsOverview";
+import { NOT_SET_UP } from "@/lib/alerts/db";
+import { loadOverview } from "@/lib/overview/load";
+import { can } from "@/lib/roles/can";
 
 export default async function ClientsPage() {
   const db = await createClient();
   const ctx = await requireTenantContext(db);
-  const { data } = await db
-    .from("clients")
-    .select("*")   // every column, so the page still loads before migration 017 adds is_demo
-    .eq("tenant_id", ctx.tenantId)
-    .order("created_at", { ascending: false });
-  const clients = (data ?? []) as { id: string; name: string; currency: string; timezone: string; is_demo?: boolean }[];
-  const demo = clients.find((c) => c.is_demo === true);
+  const now = new Date();
+  const { rows, setUp } = await loadOverview(db, ctx.tenantId, now);
+  const demo = rows.find((r) => r.demo);
+  const isOwner = ctx.role === "owner";
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-semibold">Clients</h1>
-      {clients.length === 0 ? (
-        <p className="rounded-lg border border-dashed bg-white p-6 text-gray-600">No clients yet.{ctx.role === "owner" ? " Create your first client below." : " Ask your agency owner to add one."}</p>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+        <h1 className="text-2xl font-semibold">Clients</h1>
+        {isOwner && rows.length > 0 && <Link href="/settings/alerts" className="font-semibold underline underline-offset-4">Get alerts on your phone</Link>}
+      </div>
+      {!setUp && rows.length > 0 && <p role="note" className="max-w-[70ch] bg-marker-soft p-4 text-gray-900">{NOT_SET_UP}</p>}
+      {rows.length === 0 ? (
+        <p className="rounded-lg border border-dashed bg-white p-6 text-gray-600">No clients yet.{isOwner ? " Create your first client below." : " Ask your agency owner to add one."}</p>
       ) : (
-        <ul className="divide-y rounded-lg border bg-white">
-          {clients.map((c) => (
-            <li key={c.id}>
-              <Link href={`/clients/${c.id}`} className="flex items-center justify-between px-4 py-3.5 hover:bg-gray-50">
-                <span className="font-medium">{c.name}{c.is_demo && <span className="ml-2 rounded bg-marker-soft px-2 py-0.5 text-xs text-gray-900">Demo data</span>}</span>
-                <span className="text-sm text-gray-500">{c.currency}, {c.timezone}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <ClientsOverview rows={rows} now={now.getTime()} canCheck={can(ctx.role, "edit_profile")} setUp={setUp} scheduleReady={!!process.env.CRON_SECRET} />
       )}
-      {ctx.role === "owner" && (
+      {isOwner && (
         <>
           <NewClientForm />
           <DemoClient demoId={demo?.id ?? null} />

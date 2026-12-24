@@ -30,7 +30,8 @@ class Query implements PromiseLike<Result> {
   private filters: ((r: Row) => boolean)[] = [];
   private payload: Row | Row[] | null = null;
   private onConflict: string[] | null = null;
-  private orderBy: { col: string; asc: boolean } | null = null;
+  private orderBy: { col: string; asc: boolean }[] = [];
+  private ignoreDup = false;
   private lim: number | null = null;
   private mode: "many" | "single" | "maybe" = "many";
   private returning = false;
@@ -43,7 +44,8 @@ class Query implements PromiseLike<Result> {
     return this;
   }
   insert(p: Row | Row[]) { this.op = "insert"; this.payload = p; return this; }
-  upsert(p: Row | Row[], opts?: { onConflict?: string }) {
+  upsert(p: Row | Row[], opts?: { onConflict?: string; ignoreDuplicates?: boolean }) {
+    this.ignoreDup = opts?.ignoreDuplicates === true;
     this.op = "upsert"; this.payload = p;
     this.onConflict = opts?.onConflict ? opts.onConflict.split(",").map((s) => s.trim()) : null;
     return this;
@@ -52,10 +54,11 @@ class Query implements PromiseLike<Result> {
   delete() { this.op = "delete"; return this; }
   eq(c: string, v: unknown) { this.filters.push((r) => r[c] === v); return this; }
   neq(c: string, v: unknown) { this.filters.push((r) => r[c] !== v); return this; }
+  is(c: string, v: unknown) { this.filters.push((r) => (r[c] ?? null) === v); return this; }
   in(c: string, vs: unknown[]) { this.filters.push((r) => vs.includes(r[c])); return this; }
   gte(c: string, v: any) { this.filters.push((r) => r[c] >= v); return this; }
   lte(c: string, v: any) { this.filters.push((r) => r[c] <= v); return this; }
-  order(col: string, o?: { ascending?: boolean }) { this.orderBy = { col, asc: o?.ascending !== false }; return this; }
+  order(col: string, o?: { ascending?: boolean }) { this.orderBy.push({ col, asc: o?.ascending !== false }); return this; }
   limit(n: number) { this.lim = n; return this; }
   range(from: number, to: number) { this.rangeSel = [from, to]; return this; }
   single() { this.mode = "single"; return this; }
@@ -74,6 +77,7 @@ class Query implements PromiseLike<Result> {
         }
         if (this.op === "upsert" && this.onConflict) {
           const ex = rows.find((r) => this.onConflict!.every((k) => r[k] === row[k]));
+          if (ex && this.ignoreDup) continue;
           if (ex) { Object.assign(ex, row); out.push(ex); continue; }
         }
         const hookErr = this.db.hooks[this.table]?.(row, rows);
@@ -90,8 +94,7 @@ class Query implements PromiseLike<Result> {
     } else {
       out = rows.filter(match);
     }
-    if (this.orderBy) {
-      const { col, asc } = this.orderBy;
+    for (const { col, asc } of [...this.orderBy].reverse()) {
       out = [...out].sort((a, b) => (a[col] < b[col] ? -1 : a[col] > b[col] ? 1 : 0) * (asc ? 1 : -1));
     }
     if (this.rangeSel) out = out.slice(this.rangeSel[0], this.rangeSel[1] + 1);

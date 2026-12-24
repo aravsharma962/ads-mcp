@@ -114,14 +114,21 @@ def _action(items, action_type: str) -> float:
     return 0.0
 
 
-def _leads(actions) -> int:
-    """Meta lead count. `lead` is the superset (website pixel + on-Facebook instant forms); instant forms are also
-    reported as `onsite_conversion.lead_grouped`, so adding the two would double count. Use `lead` when Meta
-    reports it, else `onsite_conversion.lead_grouped`."""
-    items = actions or []
-    if any(it.get("action_type") == "lead" for it in items):
-        return int(_action(items, "lead"))
-    return int(_action(items, "onsite_conversion.lead_grouped"))
+CHAT_STARTED = "onsite_conversion.messaging_conversation_started_7d"
+
+
+def _leads(actions) -> tuple[int, str | None]:
+    """(count, source). source: "leads", "chats", or None when there is neither.
+
+    `lead` is the superset (website pixel + on-Facebook instant forms); instant forms are also reported as
+    `onsite_conversion.lead_grouped`, so adding the two would double count: the larger one is used. A Click-to-WhatsApp
+    ad reports no leads, only started conversations. Those count only when the row has no leads at all, because a
+    person who chats and also leaves a lead would otherwise be counted twice."""
+    leads = int(max(_action(actions, "lead"), _action(actions, "onsite_conversion.lead_grouped")))
+    if leads > 0:
+        return leads, "leads"
+    chats = int(_action(actions, CHAT_STARTED))
+    return (chats, "chats") if chats > 0 else (0, None)
 
 
 def _ratio(num: float, den: float, scale: float = 1.0):
@@ -139,6 +146,7 @@ def parse_insights_row(raw: dict, level: str) -> dict:
     reach = int(_num(raw.get("reach")))
     clicks = int(_num(raw.get("inline_link_clicks")))
     value = _action(raw.get("action_values"), "purchase")
+    leads, lead_source = _leads(raw.get("actions"))
     key = {"campaign": "campaign", "adset": "adset", "ad": "ad"}[level]
     return {
         "id": raw.get(f"{key}_id"),
@@ -156,7 +164,8 @@ def parse_insights_row(raw: dict, level: str) -> dict:
         "add_to_cart": int(_action(raw.get("actions"), "add_to_cart")),
         "purchases": int(_action(raw.get("actions"), "purchase")),
         "purchase_value": value,
-        "leads": _leads(raw.get("actions")),
+        "leads": leads,
+        "lead_source": lead_source,
         "ctr": _ratio(clicks, impressions, 100),
         "cpc": _ratio(spend, clicks),
         "cpm": _ratio(spend, impressions, 1000),
@@ -272,6 +281,36 @@ def raise_budget(object_id: str, percent: int, token: str, account: str,
     if old < MIN_RAISABLE_BUDGET:
         raise MetaError("budget_not_here: budget is too small to raise safely")
     new = max((old * (100 + percent) + 50) // 100, old + 1)
+    _meta_post(url, token, {"daily_budget": str(new)})
+    return {"before": {"daily_budget": old}, "after": {"daily_budget": new}}
+
+
+MAX_LOWER_PERCENT = 20
+MIN_BUDGET_FLOOR = 100       # minor units; used together with the ad account's own minimum, whichever is higher
+
+
+def lower_budget(object_id: str, percent: int, token: str, account: str,
+                 version: str | None = None) -> dict:
+    """Daily budget ko 1..20% ghatata hai (kabhi badhata nahi). Lifetime budget par refuse. Minor currency units.
+    Naya budget ad account ke apne minimum se neeche jaye, ya minimum pata na chale, to kuch nahi badalta."""
+    if type(percent) is not int or not 1 <= percent <= MAX_LOWER_PERCENT:
+        raise MetaError(f"Invalid percent: must be a whole number from 1 to {MAX_LOWER_PERCENT}.")
+    url = _object_url(object_id, version)
+    digits = account.strip().removeprefix("act_")
+    acct_url = _object_url(digits, version).removesuffix(digits) + "act_" + digits
+    obj = _meta_get(url, token, {"fields": "account_id,daily_budget,lifetime_budget"})
+    _check_same_account(obj, account)
+    if int(_num(obj.get("lifetime_budget"))) > 0:
+        raise MetaError("budget_not_here: this object uses a lifetime budget, which cannot be changed here.")
+    old = int(_num(obj.get("daily_budget")))
+    if old <= 0:
+        raise MetaError("budget_not_here: this object has no daily budget (it may be set on the campaign or ad set).")
+    new = -(-old * (100 - percent) // 100)      # rounded up, so the cut is never more than `percent`
+    minimum = int(_num(_meta_get(acct_url, token, {"fields": "min_daily_budget"}).get("min_daily_budget")))
+    if minimum <= 0:
+        raise MetaError("unchanged: the smallest budget Meta allows for this ad account could not be read, so nothing was changed.")
+    if new >= old or new < max(minimum, MIN_BUDGET_FLOOR):
+        raise MetaError("unchanged: this budget is already close to the smallest one allowed, so it was not lowered.")
     _meta_post(url, token, {"daily_budget": str(new)})
     return {"before": {"daily_budget": old}, "after": {"daily_budget": new}}
 

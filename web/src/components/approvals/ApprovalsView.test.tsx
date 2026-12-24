@@ -44,6 +44,7 @@ describe("helpers", () => {
     expect(expiresIn("2026-12-08T13:05:00.000Z", NOW)).toBe("Expires in 3h 5m");
     expect(expiresIn("2026-12-08T09:00:00.000Z", NOW)).toBe("Expired");
     expect(describeKind("pause")).toBe("Pause this ad");
+    expect(describeKind("reduce", 20)).toBe("Lower budget by 20%");
     expect(describeKind("scale", 20)).toBe("Raise budget by at most 20%");
   });
 });
@@ -70,7 +71,7 @@ describe("ApprovalsView", () => {
     render(<ApprovalsView clientId="c1" isOwner />);
     expect(await screen.findByText(/Cost per result is 40% higher/)).toBeTruthy();
     expect(screen.getByText(/Pause this ad/)).toBeTruthy();
-    expect(screen.getByText(/INR 1,234.5/)).toBeTruthy();
+    expect(screen.getByText(/₹1,23[45]/)).toBeTruthy();
     expect(screen.getByText("Expires in 3h 5m")).toBeTruthy();
   });
 
@@ -160,6 +161,52 @@ describe("ApprovalsView", () => {
     expect(posts()[0][0]).toBe("/api/clients/c1/decisions");
     expect(JSON.parse(posts()[0][1].body)).toEqual({ ad_id: "sug1", kind: "scale" });
     expect(screen.queryByText("Dup")).toBeNull();
+  });
+
+  it("does not suggest an ad that Today says to leave alone, for example one just paused", async () => {
+    fetchMock.mockImplementation(async (url: string) => String(url).endsWith("/decisions")
+      ? json({ decisions: [], now: NOW, writes_enabled: true })
+      : json({ ...actionsResp([action({ ad_id: "sug1", name: "Just paused", verdict: "pause" }), action({ ad_id: "sug2", name: "Still open", verdict: "pause" })]), held: ["sug1"] }));
+    render(<ApprovalsView clientId="c1" isOwner />);
+    expect(await screen.findByText("Still open")).toBeTruthy();
+    expect(screen.queryByText("Just paused")).toBeNull();
+  });
+
+  it("suggests the same budget cut as Today", async () => {
+    serve([], { actions: [action({ verdict: "refresh_creative", confidence: "medium" }), action({ ad_id: "low", name: "Low", verdict: "refresh_creative", confidence: "low" })] });
+    render(<ApprovalsView clientId="c1" isOwner />);
+    expect(await screen.findByText(/Lower budget by 20%/)).toBeTruthy();
+    expect(screen.queryByText("Low")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Send for approval" }));
+    await waitFor(() => expect(posts().length).toBe(1));
+    expect(JSON.parse(posts()[0][1].body)).toEqual({ ad_id: "sug1", kind: "reduce" });
+  });
+
+  it("a change stuck for 15 minutes can be settled by the owner, a fresh one cannot", async () => {
+    serve([dec("executing", { executing_at: "2026-12-08T09:50:00.000Z" })]);
+    const { unmount } = render(<ApprovalsView clientId="c1" isOwner />);
+    expect(await screen.findByText("Running...")).toBeTruthy();
+    expect(screen.queryByText("Check Meta")).toBeNull();
+    unmount();
+    const old = { executing_at: "2026-12-08T09:45:00.000Z" };
+    serve([dec("executing", old)]);
+    const second = render(<ApprovalsView clientId="c1" />);
+    expect(await screen.findByText("Check Meta")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /done/ })).toBeNull();
+    second.unmount();
+    serve([dec("executing", old)]);
+    render(<ApprovalsView clientId="c1" isOwner />);
+    fireEvent.click(await screen.findByRole("button", { name: "It was not done" }));
+    await waitFor(() => expect(posts().length).toBe(1));
+    expect(posts()[0][0]).toBe("/api/clients/c1/decisions/d-executing/resolve");
+    expect(JSON.parse(posts()[0][1].body)).toEqual({ outcome: "not_done" });
+  });
+
+  it("says when an executed change was blocked instead of done", async () => {
+    serve([dec("approved")], { post: () => json({ decision: dec("blocked", { error: "Budget too small." }) }) });
+    render(<ApprovalsView clientId="c1" isOwner />);
+    fireEvent.click(await screen.findByRole("button", { name: "Execute" }));
+    expect(await screen.findByText(/Not done\. Budget too small\./)).toBeTruthy();
   });
 
   it("shows empty states and a load error", async () => {

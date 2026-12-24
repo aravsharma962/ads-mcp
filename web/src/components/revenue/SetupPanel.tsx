@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useApi } from "../actions/useApi";
 import CopyButton from "../actions/CopyButton";
+import { EXAMPLE_BODY, SIGNING_CODE } from "./entylo-example";
 import type { RevenueSettings, RevenueSettingsResponse } from "@/lib/revenue/types";
 
 /** Owner only. Shows how to connect ENTYLO. The signing secret is hidden until the owner asks to see it. */
@@ -69,8 +70,33 @@ export default function SetupPanel({ clientId }: { clientId: string }) {
               <li><code>x-entylo-timestamp</code>: the current Unix time in seconds (must be within 5 minutes)</li>
               <li><code>x-entylo-signature</code>: <code>sha256=</code> + hex HMAC-SHA256 of <code>{"{timestamp}.{raw body}"}</code> using the secret above</li>
             </ul>
-            <p>Body fields: <code>dedup_key</code>, <code>lead_ref</code>, <code>campaign_id</code>, <code>adset_id</code>, <code>ad_id</code>, <code>event_name</code> (lead, qualified, appointment, sale), <code>event_time</code>, <code>revenue</code>, <code>currency</code>, <code>consent</code>.</p>
+            <p>Body fields: <code>dedup_key</code>, <code>lead_ref</code>, <code>campaign_id</code>, <code>adset_id</code>, <code>ad_id</code>, <code>event_name</code> (lead, qualified, appointment, sale), <code>event_time</code>, <code>revenue</code>, <code>currency</code>, <code>consent</code>, <code>meta_lead_id</code>.</p>
           </div>
+          <details className="text-sm text-gray-700">
+            <summary className="cursor-pointer font-medium">Show a full example for the ENTYLO developer</summary>
+            <div className="mt-2 space-y-3">
+              <p>Example body for a lead who was marked qualified:</p>
+              <pre className="overflow-x-auto rounded bg-gray-100 p-3 text-xs">{EXAMPLE_BODY}</pre>
+              <CopyButton text={EXAMPLE_BODY} label="Copy example" />
+              <ul className="list-disc space-y-1 pl-5">
+                <li><code>dedup_key</code>: your own id for this one event. Send the same one if you try again.</li>
+                <li><code>lead_ref</code>: your own id for the person, the same on every event about them. Never a phone number, email or name.</li>
+                <li><code>meta_lead_id</code>: only for leads from a Meta instant form. It is the 15 to 17 digit <code>leadgen_id</code> Meta gives with the lead. Send it as text, in quotes, on every event about that lead.</li>
+                <li><code>consent</code>: <code>true</code> only if the person agreed. Send the same event with <code>false</code> when they change their mind.</li>
+              </ul>
+              <p>How to sign it:</p>
+              <ol className="list-decimal space-y-1 pl-5">
+                <li>Turn the event into JSON text once, and keep that exact text.</li>
+                <li>Take the current Unix time in seconds.</li>
+                <li>Join them with a dot: time, dot, JSON text.</li>
+                <li>Make an HMAC-SHA256 of that using the signing secret, written as lowercase hex.</li>
+                <li>Send the same JSON text as the body, with the three headers above.</li>
+              </ol>
+              <pre className="overflow-x-auto rounded bg-gray-100 p-3 text-xs">{SIGNING_CODE}</pre>
+              <CopyButton text={SIGNING_CODE} label="Copy code" />
+              <p>Answers: 201 saved, 200 already had it, 202 no consent so not saved, 401 wrong signature or old time, 409 the same event with different details, 422 a field is wrong, 429 slow down. Try again later only after 429 or 500.</p>
+            </div>
+          </details>
           {!confirmRotate ? (
             <button type="button" disabled={busy || !data.configured} onClick={() => setConfirmRotate(true)} className="rounded border px-3 py-1 text-sm disabled:opacity-50">Rotate secret</button>
           ) : (

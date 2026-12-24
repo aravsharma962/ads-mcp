@@ -1,7 +1,8 @@
 """Bridge to a self-hosted byadsco/meta-ads-mcp server (campaign / ad set / ad / audience BUILDING).
 
 Hub is the only caller. Guards live here, not in a prompt:
-- tool allowlist (build + research only; no update/delete/activate/rules/budget-schedule tools),
+- tool allowlist (build + research only; no update/delete/activate/rules/budget-schedule tools, and no tool that
+  reads people's leads),
 - account_id is forced to the tenant's own account,
 - connection is always `X-Ads-Write-Mode: paused-only` (byadsco then refuses anything that starts delivery),
 - status other than PAUSED is refused here too, lifetime_budget is refused, daily_budget and bid_amount must be <= cap.
@@ -9,6 +10,7 @@ Env: BYADS_URL (https://<host>/mcp), BYADS_API_KEY, BYADS_MAX_DAILY_BUDGET_MINOR
 """
 import json
 import os
+import re
 
 import requests
 
@@ -29,12 +31,40 @@ ALLOWED_TOOLS = {
     "ads_search_behaviors": False,
     "ads_search_demographics": False,
     "ads_search_geo_locations": False,
+    "ads_get_lead_forms": False,
+    "ads_create_lead_form": False,
 }
+# Look-ups that change nothing in Meta. ONLY these may run while ENABLE_META_WRITES is off (see hosted_app.meta_build).
+READ_ONLY_TOOLS = frozenset({
+    "ads_search_interests", "ads_search_behaviors", "ads_search_demographics", "ads_search_geo_locations",
+    "ads_estimate_audience_size",
+})
+# Lead form tools take a page_id, so they get exactly the arguments the app uses and nothing else.
+# This keeps out the builder's file/cover image downloads and SMS or tracking options.
+LEAD_FORM_ARGS = {
+    "ads_get_lead_forms": {"page_id", "limit", "fields"},
+    "ads_create_lead_form": {"page_id", "name", "questions", "privacy_policy_url", "is_optimized_for_quality", "thank_you_page"},
+}
+THANK_YOU_KEYS = {"title", "body", "button_type", "button_text", "website_url"}
 TIMEOUT = 60
 
 
 def is_configured() -> bool:
     return bool(os.environ.get("BYADS_URL") and os.environ.get("BYADS_API_KEY"))
+
+
+def is_read_only(tool) -> bool:
+    return isinstance(tool, str) and tool in READ_ONLY_TOOLS
+
+
+def _check_lead_form(tool: str, args: dict) -> None:
+    if set(args) - LEAD_FORM_ARGS[tool]:
+        raise MetaError("forbidden: this lead form option is not allowed through the builder")
+    if not re.fullmatch(r"[0-9]{5,30}", str(args.get("page_id", ""))):
+        raise MetaError("Invalid page_id")
+    ending = args.get("thank_you_page")
+    if ending is not None and (not isinstance(ending, dict) or set(ending) - THANK_YOU_KEYS):
+        raise MetaError("forbidden: this lead form option is not allowed through the builder")
 
 
 def _walk(value):
@@ -60,6 +90,8 @@ def check_arguments(tool: str, arguments: dict, account: str) -> dict:
         if given not in (None, "") and str(given).replace("act_", "") != account.replace("act_", ""):
             raise MetaError("forbidden: account_id does not match the selected account")
         args["account_id"] = account
+    if tool in LEAD_FORM_ARGS:
+        _check_lead_form(tool, args)
     cap = None
     for key, value in _walk(args):
         lk = str(key).lower()
@@ -76,10 +108,10 @@ def check_arguments(tool: str, arguments: dict, account: str) -> dict:
             if cap <= 0:
                 raise MetaError("forbidden: budget cap is not configured")
             try:
-                amount = float(value)
+                amount = float("nan") if isinstance(value, bool) else float(value)
             except (TypeError, ValueError):
                 raise MetaError(f"Invalid {lk}") from None
-            if amount <= 0 or amount > cap:
+            if not 0 < amount <= cap:              # also refuses "nan", which is never above or below anything
                 raise MetaError(f"forbidden: {lk} must be between 1 and {cap} (minor units)")
     return args
 

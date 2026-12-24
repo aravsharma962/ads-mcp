@@ -47,6 +47,29 @@ describe("TodayView", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Patient reel/ }));
     expect(screen.getByRole("button", { name: "Approve 20% raise" })).toBeInTheDocument();
   });
+  it("a budget cut can be approved here, and says what it applies to", async () => {
+    show({ ads: [ad({ action: "reduce", change_pct: -20, why: ["CTR fell 30%"] })] });
+    fetchMock.mockResolvedValueOnce(json({ decision: { id: "d1", status: "pending", payload_hash: "h1" } }, 201)).mockResolvedValueOnce(json({ decision: { id: "d1", status: "approved" } }));
+    expect(await screen.findByText(/applies to the whole ad set/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Approve 20% cut" }));
+    expect(await screen.findByText("Approved")).toBeInTheDocument();
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ ad_id: "a", action: "reduce" });
+  });
+  it("a stuck change asks to check Meta and offers no second approval", async () => {
+    show({ ads: [ad({ decision: { status: "executing", check_meta: true } })] });
+    expect(await screen.findByText("Check Meta")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Approve/ })).toBeNull();
+    expect(screen.queryByText("Approved")).toBeNull();
+  });
+  it("counts chats as chats", async () => {
+    show({ ads: [ad({ results: 12, cost: 250, chats: true, action: "hold" })] });
+    expect(await screen.findByText(/12 chats/)).toBeInTheDocument();
+    expect(screen.getByText("Chats started")).toBeInTheDocument();
+  });
+  it("on the demo client an approval says nothing is sent to Meta", async () => {
+    show({ demo: true, writes_enabled: true, ads: [ad({ decision: { status: "approved" } })] });
+    expect(await screen.findByText(/nothing is sent to Meta/)).toBeInTheDocument();
+  });
   it("non-owners cannot approve", async () => {
     show({}, false);
     expect(await screen.findByText("Only the agency owner can approve this.")).toBeInTheDocument();

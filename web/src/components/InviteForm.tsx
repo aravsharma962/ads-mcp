@@ -24,8 +24,8 @@ export default function InviteForm() {
   return (
     <form onSubmit={submit} className="space-y-3 rounded bg-white p-4 shadow">
       <h2 className="font-semibold">Invite a teammate</h2>
-      <div className="flex gap-3">
-        <input type="email" required placeholder="name@agency.com" value={email} onChange={(e) => setEmail(e.target.value)} className="flex-1 rounded border px-3 py-2" />
+      <div className="flex flex-wrap gap-3">
+        <input type="email" required placeholder="name@agency.com" value={email} onChange={(e) => setEmail(e.target.value)} className="min-w-0 flex-1 basis-52 rounded border px-3 py-2" />
         <select aria-label="Role" value={role} onChange={(e) => setRole(e.target.value as AssignableRole)} className="rounded border px-3 py-2">
           {ASSIGNABLE_ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
         </select>

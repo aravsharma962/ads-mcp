@@ -76,7 +76,7 @@ async function post(url: string, body: unknown): Promise<DecisionResponse> {
   return data;
 }
 
-export default function TodayView({ clientId, isOwner }: { clientId: string; isOwner: boolean }) {
+export default function TodayView({ clientId, isOwner, note }: { clientId: string; isOwner: boolean; note?: React.ReactNode }) {
   const { data, error, loading } = useApi<TodayResponse>(`/api/clients/${clientId}/today`, "Could not load today's numbers.");
   const [picked, setPicked] = useState<string | null>(null);
   const [approved, setApproved] = useState<Record<string, true>>({});
@@ -85,7 +85,7 @@ export default function TodayView({ clientId, isOwner }: { clientId: string; isO
   const panel = useRef<HTMLElement>(null);
   const base = `/clients/${clientId}`;
 
-  if (loading && !data) return <p role="status" className="text-gray-600">Loading the last 7 days from Meta...</p>;
+  if (loading && !data) return <p role="status" className="text-gray-600">Loading the last 7 days...</p>;
   if (error) return <p role="alert" className="max-w-xl rounded-md bg-over-soft p-4 text-over-ink">{error}</p>;
   if (!data) return null;
   if (!data.ad_account) {
@@ -111,7 +111,7 @@ export default function TodayView({ clientId, isOwner }: { clientId: string; isO
   const ordered = groups.flatMap((g) => g.ads);
   const sel = ordered.find((a) => a.ad_id === picked) ?? ordered[0];
   const max = Math.max(...data.ads.map((a) => a.cost ?? 0), 1);
-  const canApprove = sel.action === "pause" || sel.action === "scale";
+  const canApprove = sel.action !== "hold";
   const isApproved = !!approved[sel.ad_id] || (sel.decision !== null && sel.decision.status !== "pending");
 
   function choose(id: string) {
@@ -139,6 +139,7 @@ export default function TodayView({ clientId, isOwner }: { clientId: string; isO
       <div className="min-w-0 flex-1 px-5 py-7 lg:px-9">
         <h2 className="text-balance text-3xl font-bold leading-[1.1] tracking-tight sm:text-[42px]">{headline(data)}</h2>
         {text && <p className="mt-2 max-w-[58ch] text-pretty text-[17px] text-gray-700">{text}</p>}
+        {note && <div className="mt-5 empty:hidden">{note}</div>}
         {data.limit === null && (
           <p className="mt-5 max-w-[58ch] bg-marker-soft p-4 text-gray-900">
             {data.roas_target !== null
@@ -173,7 +174,7 @@ export default function TodayView({ clientId, isOwner }: { clientId: string; isO
                     className={`ad-row w-full items-center border-t px-3 text-left hover:bg-gray-50 ${a.ad_id === sel.ad_id ? "bg-gray-100" : ""}`}>
                     <span className="min-w-0 py-2.5">
                       <span className="block truncate font-semibold">{a.name}</span>
-                      <span className="block text-[13.5px] text-gray-600">{m(a.spend)} spent, {a.results === 0 ? `no ${data.result_label}s` : plural(a.results, data.result_label)}</span>
+                      <span className="block text-[13.5px] text-gray-600">{m(a.spend)} spent, {a.results === 0 ? `no ${data.result_label}s` : plural(a.results, a.chats ? "chat" : data.result_label)}</span>
                     </span>
                     <span aria-hidden className="ad-lane relative block h-9 sm:h-16">
                       <span className={`absolute left-0 top-1/2 h-4 -translate-y-1/2 ${tone.bar}`} style={{ width: barWidth(a, data.limit, max) }} />
@@ -195,18 +196,24 @@ export default function TodayView({ clientId, isOwner }: { clientId: string; isO
           {sel.why.map((w, i) => <p key={i} className="mt-3 text-pretty text-base leading-relaxed">{sentence(w, data.currency)}</p>)}
         </div>
         <dl className="mt-6 border-t border-gray-300">
-          {[["Spent", m(sel.spend)], [`${data.result_label[0].toUpperCase()}${data.result_label.slice(1)}s`, sel.results.toLocaleString("en-IN")], ["Times each person saw it", sel.frequency === null ? "Not known" : sel.frequency.toFixed(1)]].map(([k, v]) => (
+          {[["Spent", m(sel.spend)], [sel.chats ? "Chats started" : `${data.result_label[0].toUpperCase()}${data.result_label.slice(1)}s`, sel.results.toLocaleString("en-IN")], ["Times each person saw it", sel.frequency === null ? "Not known" : sel.frequency.toFixed(1)]].map(([k, v]) => (
             <div key={k} className="flex justify-between gap-4 border-b border-gray-300 py-2.5"><dt>{k}</dt><dd className="font-semibold">{v}</dd></div>
           ))}
         </dl>
         {err && <p role="alert" className="mt-5 rounded-md bg-over-soft p-3 text-sm text-over-ink">{err}</p>}
         <div className="mt-6">
-          {sel.action === "reduce" && <p className="text-sm text-gray-700">Do this one in Meta Ads Manager. This app cannot lower budgets yet.</p>}
-          {canApprove && isApproved && (
+          {sel.decision?.check_meta && (
+            <p role="status">
+              <span className="block font-semibold">Check Meta</span>
+              <span className="mt-1 block text-gray-700">A change to this ad started but never reported back. Look in Ads Manager, then settle it in Approvals.</span>
+              <Link href={`${base}/approvals`} className="mt-3 inline-block font-semibold underline underline-offset-4">Open Approvals</Link>
+            </p>
+          )}
+          {canApprove && isApproved && !sel.decision?.check_meta && (
             <p role="status">
               <span className="block font-semibold">Approved</span>
               <span className="mt-1 block text-gray-700">
-                {data.writes_enabled ? "One step left: run it from Approvals." : "It waits in Approvals. Changes in Meta are switched off, so nothing happens to your ads yet."}
+                {data.demo ? "One step left: run it from Approvals. This is the demo client, so nothing is sent to Meta." : data.writes_enabled ? "One step left: run it from Approvals." : "It waits in Approvals. Changes in Meta are switched off, so nothing happens to your ads yet."}
               </span>
               <Link href={`${base}/approvals`} className="mt-3 inline-block font-semibold underline underline-offset-4">Open Approvals</Link>
             </p>
@@ -214,9 +221,9 @@ export default function TodayView({ clientId, isOwner }: { clientId: string; isO
           {canApprove && !isApproved && (isOwner ? (
             <>
               <button type="button" disabled={busy} onClick={() => approve(sel)} className="min-h-[50px] w-full rounded-md bg-black font-semibold text-white hover:opacity-90 disabled:opacity-60">
-                {busy ? "Approving..." : sel.action === "pause" ? "Approve pause" : "Approve 20% raise"}
+                {busy ? "Approving..." : sel.action === "pause" ? "Approve pause" : sel.action === "reduce" ? "Approve 20% cut" : "Approve 20% raise"}
               </button>
-              <p className="mt-3 text-sm text-gray-700">{sel.action === "pause" ? "You can resume it later." : "The next raise opens after 3 days, so you can see the effect first."}</p>
+              <p className="mt-3 text-sm text-gray-700">{sel.action === "pause" ? "You can resume it later." : sel.action === "reduce" ? "The cut applies to the whole ad set, or to the campaign if that is where the budget is. The next change opens after 3 days." : "The next raise opens after 3 days, so you can see the effect first."}</p>
             </>
           ) : <p className="text-sm text-gray-700">Only the agency owner can approve this.</p>)}
         </div>

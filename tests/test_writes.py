@@ -17,7 +17,7 @@ import requests  # noqa: E402
 from starlette.testclient import TestClient  # noqa: E402
 import ads_api  # noqa: E402
 import hosted_app  # noqa: E402
-from ads_api import MetaError, raise_budget, set_object_status  # noqa: E402
+from ads_api import MetaError, lower_budget, raise_budget, set_object_status  # noqa: E402
 from store import get_store  # noqa: E402
 
 store = get_store()
@@ -176,8 +176,8 @@ UNKNOWN = "unknown: Meta did not confirm the change. Check Ads Manager before tr
 
 def test_post_ambiguous_outcomes_are_unknown():
     st = {"account_id": "111", "status": "ACTIVE"}
-    bud = {"account_id": "111", "daily_budget": "1000", "lifetime_budget": "0"}
-    for fn, args, obj in ((set_object_status, ("777", "PAUSED"), st), (raise_budget, ("777", 20), bud)):
+    bud = {"account_id": "111", "daily_budget": "1000", "lifetime_budget": "0", "min_daily_budget": 100}
+    for fn, args, obj in ((set_object_status, ("777", "PAUSED"), st), (raise_budget, ("777", 20), bud), (lower_budget, ("777", 20), bud)):
         full = (*args, "TOK", "act_111", "v27.0")
         for exc in (requests.ConnectionError("x"), requests.Timeout("t")):
             with Meta(obj):
@@ -200,6 +200,46 @@ def test_pre_change_get_errors_stay_plain():
     with patch("ads_api.requests.get", return_value=_resp({"error": {"message": "x"}}, 500)):
         msg = raises(set_object_status, "777", "PAUSED", "TOK", "act_111", contains="Meta API error 500")
         assert not msg.startswith("unknown")
+
+
+def test_lower_budget_math_never_cuts_more_than_asked():
+    for old, pct, new in ((1000, 20, 800), (100000, 20, 80000), (999, 20, 800), (1001, 20, 801), (1000, 1, 990)):
+        with Meta({"account_id": "111", "daily_budget": str(old), "lifetime_budget": "0", "min_daily_budget": 100}) as m:
+            out = lower_budget("777", pct, "TOK", "act_111", "v27.0")
+        assert out == {"before": {"daily_budget": old}, "after": {"daily_budget": new}}, (old, pct, out)
+        assert new < old and old - new <= old * pct / 100
+        assert m.posts == [(URL, {"Authorization": "Bearer TOK"}, {"daily_budget": str(new)})]
+        assert [(g[0], g[2]) for g in m.gets] == [
+            (URL, {"fields": "account_id,daily_budget,lifetime_budget"}),
+            ("https://graph.facebook.com/v27.0/act_111", {"fields": "min_daily_budget"})]
+
+
+def test_lower_budget_never_goes_below_the_minimum():
+    for old, minimum, ok in ((11250, 9000, True), (11240, 9000, False), (9000, 9000, False), (123, 1, False), (1, 1, False),
+                             (100000, 0, False), (100000, None, False)):      # unknown minimum: refuse
+        with Meta({"account_id": "111", "daily_budget": str(old), "min_daily_budget": minimum}) as m:
+            if ok:
+                lower_budget("777", 20, "TOK", "act_111", "v27.0")
+                assert m.posts[0][2] == {"daily_budget": "9000"}
+            else:
+                raises(lower_budget, "777", 20, "TOK", "act_111", "v27.0", contains="unchanged: ")
+                assert m.posts == [], (old, minimum)
+
+
+def test_lower_budget_refuses_bad_input_lifetime_and_foreign_objects():
+    with Meta({"account_id": "111", "daily_budget": "1000", "min_daily_budget": 100}) as m:
+        for bad in (0, 21, -5, 100, True, 1.5, "20", None):
+            raises(lower_budget, "777", bad, "TOK", "act_111", contains="percent")
+        for bad in ("demo-adset-1", "777/../me", ""):
+            raises(lower_budget, bad, 20, "TOK", "act_111", contains="Invalid object id")
+    assert m.gets == [] and m.posts == []
+    for obj, why in (({"account_id": "111", "lifetime_budget": "50000"}, "budget_not_here"),
+                     ({"account_id": "111", "daily_budget": "1000", "lifetime_budget": "50000"}, "budget_not_here"),
+                     ({"account_id": "111"}, "budget_not_here"),
+                     ({"account_id": "222", "daily_budget": "1000"}, "forbidden"), ({"daily_budget": "1000"}, "forbidden")):
+        with Meta({**obj, "min_daily_budget": 100}) as m:
+            raises(lower_budget, "777", 20, "TOK", "act_111", "v27.0", contains=why)
+        assert m.posts == [], obj
 
 
 # ---------- hosted tools ----------
@@ -233,7 +273,7 @@ def last_audit():
 
 STATUS_ARGS = {"external_id": "act_111", "object_id": "777", "level": "ad", "status": "PAUSED"}
 BUDGET_ARGS = {"external_id": "act_111", "object_id": "777", "level": "adset", "percent": 20}
-OBJ = {"account_id": "111", "status": "ACTIVE", "daily_budget": "1000", "lifetime_budget": "0"}
+OBJ = {"account_id": "111", "status": "ACTIVE", "daily_budget": "1000", "lifetime_budget": "0", "min_daily_budget": 100}
 NOT_AVAILABLE = {"error": "Write tools are not available on this connection."}
 
 
@@ -247,7 +287,7 @@ def writes(on: bool):
 def test_writes_off_by_default_even_on_internal_api():
     writes(False)
     with Meta(OBJ) as m:
-        for tool, args in (("meta_set_status", STATUS_ARGS), ("meta_raise_budget", BUDGET_ARGS)):
+        for tool, args in (("meta_set_status", STATUS_ARGS), ("meta_raise_budget", BUDGET_ARGS), ("meta_lower_budget", BUDGET_ARGS)):
             out = internal_call(c, tool, args)
             assert "not enabled" in out["error"], out
             assert last_audit()["tool"] == tool and last_audit()["result"] == "denied"
@@ -269,7 +309,8 @@ def test_public_mcp_endpoint_can_never_write():
                               json={"jsonrpc": "2.0", "id": 9, "method": "tools/list"}).json()
                 seen_names = [t["name"] for t in lst["result"]["tools"]]
                 assert "meta_set_status" not in seen_names and "meta_raise_budget" not in seen_names, seen_names
-                for tool, args in (("meta_set_status", STATUS_ARGS), ("meta_raise_budget", BUDGET_ARGS)):
+                assert "meta_lower_budget" not in seen_names and "platform_status" not in seen_names, seen_names
+                for tool, args in (("meta_set_status", STATUS_ARGS), ("meta_raise_budget", BUDGET_ARGS), ("meta_lower_budget", BUDGET_ARGS)):
                     r = mc.post("/mcp", headers={**HDR, "Authorization": f"Bearer {KEY_A}"},
                                 json={"jsonrpc": "2.0", "id": 1, "method": "tools/call",
                                       "params": {"name": tool, "arguments": args}}).json()
@@ -331,6 +372,48 @@ def test_internal_raise_budget_ok():
     assert (a["tool"], a["result"]) == ("meta_raise_budget", "ok") and a["args_redacted"]["percent"] == 20, a
 
 
+def test_internal_lower_budget_ok_and_audited():
+    writes(True)
+    with Meta(OBJ) as m:
+        out = internal_call(c, "meta_lower_budget", BUDGET_ARGS)
+        assert out == {"ok": True, "object_id": "777", "level": "adset",
+                       "before": {"daily_budget": 1000}, "after": {"daily_budget": 800}}, out
+        assert (last_audit()["tool"], last_audit()["result"]) == ("meta_lower_budget", "ok")
+        assert internal_call(c, "meta_lower_budget", {**BUDGET_ARGS, "external_id": "act_222"}) == {"error": "You do not have access to this account."}
+        assert "percent" in internal_call(c, "meta_lower_budget", {**BUDGET_ARGS, "percent": 21})["error"]
+        assert last_audit()["result"] == "denied"
+    writes(False)
+    assert len(m.posts) == 1
+
+
+def test_platform_status_is_internal_yes_no_only():
+    from tenancy import set_current, reset_current
+    ctx = set_current(A)
+    try:
+        assert hosted_app.platform_status() == NOT_AVAILABLE
+    finally:
+        reset_current(ctx)
+    keys = ("BYADS_URL", "BYADS_API_KEY", "BYADS_MAX_DAILY_BUDGET_MINOR")
+    for k in keys:
+        os.environ.pop(k, None)
+    with patch("health.requests.get") as get:
+        assert internal_call(c, "platform_status", {}) == {"writes_enabled": False, "builder_configured": False,
+                                                           "builder_reachable": False, "budget_cap_set": False}
+        assert not get.called
+        os.environ.update({"BYADS_URL": "https://builder.example/mcp", "BYADS_API_KEY": "KEY-SECRET", "BYADS_MAX_DAILY_BUDGET_MINOR": "100000"})
+        writes(True)
+        get.return_value = _resp({"status": "ok"})
+        out = internal_call(c, "platform_status", {})
+        assert out == {"writes_enabled": True, "builder_configured": True, "builder_reachable": True, "budget_cap_set": True}, out
+        assert get.call_args[0][0] == "https://builder.example/health" and "KEY-SECRET" not in str(get.call_args)
+        get.side_effect = requests.ConnectionError("https://builder.example KEY-SECRET")
+        out = internal_call(c, "platform_status", {})
+        assert out["builder_reachable"] is False and "example" not in json.dumps(out)
+    for k in keys:
+        os.environ.pop(k, None)
+    writes(False)
+
+
 def test_internal_foreign_account_denied_before_any_meta_call():
     writes(True)
     with Meta(OBJ) as m:
@@ -348,7 +431,7 @@ def test_internal_object_in_other_account_refused():
     writes(True)
     other = {**OBJ, "account_id": "222"}                       # object belongs to someone else's account
     with Meta(other) as m:
-        for tool, args in (("meta_set_status", STATUS_ARGS), ("meta_raise_budget", BUDGET_ARGS)):
+        for tool, args in (("meta_set_status", STATUS_ARGS), ("meta_raise_budget", BUDGET_ARGS), ("meta_lower_budget", BUDGET_ARGS)):
             out = internal_call(c, tool, args)
             assert "forbidden" in out["error"], out
             assert last_audit()["result"] == "denied"
@@ -390,7 +473,7 @@ def test_internal_unchanged_is_denied_and_unknown_is_error():
         out = internal_call(c, "meta_set_status", STATUS_ARGS)
         assert out == {"error": "unchanged: this object is currently PAUSED in Meta, so nothing was changed."}, out
         assert last_audit()["result"] == "denied" and m.posts == []
-    for tool, args in (("meta_set_status", STATUS_ARGS), ("meta_raise_budget", BUDGET_ARGS)):
+    for tool, args in (("meta_set_status", STATUS_ARGS), ("meta_raise_budget", BUDGET_ARGS), ("meta_lower_budget", BUDGET_ARGS)):
         for status, body in ((500, {}), (200, {"success": False})):
             with Meta(OBJ, post_resp=body, post_status=status):
                 assert internal_call(c, tool, args) == {"error": UNKNOWN}
@@ -410,7 +493,8 @@ def test_write_tools_are_listed_but_schema_has_no_tenant():
     if True:
         tools = {t["name"]: t for t in c.get("/internal/tools", headers=IH).json()}
     for name, fields in (("meta_set_status", {"external_id", "object_id", "level", "status"}),
-                         ("meta_raise_budget", {"external_id", "object_id", "level", "percent"})):
+                         ("meta_raise_budget", {"external_id", "object_id", "level", "percent"}),
+                         ("meta_lower_budget", {"external_id", "object_id", "level", "percent"})):
         assert fields == set(tools[name]["input_schema"]["properties"]), tools[name]["input_schema"]
 
 

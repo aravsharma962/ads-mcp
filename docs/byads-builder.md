@@ -30,6 +30,8 @@ Redeploy karo.
 
 ## Guard kya-kya rokte hain
 - Tool allowlist: create (campaign, ad set, ad, creative, image, custom/lookalike audience) + research (interests, geo, behaviors, demographics, audience size). Update/delete/activate/rules/budget-schedule tools nahi.
+- Writes OFF hone par bhi sirf 5 look-up tools chalte hain (interests, behaviors, demographics, geo search, audience size). Ye Meta me kuch nahi badalte. Baaki sab, lead form list bhi, `ENABLE_META_WRITES=1` ke baad.
+- Lead forms: `ads_get_lead_forms` aur `ads_create_lead_form` sirf tay arguments ke saath. Logon ke leads padhne wale tools allowed nahi. Form banne ke baad yahan se edit ya delete nahi hota.
 - `status` PAUSED ke alawa kuch bhi (kisi bhi depth par) refuse. byadsco ka `X-Ads-Write-Mode: paused-only` bhi hamesha ON.
 - `lifetime_budget` refuse; `daily_budget` cap se upar refuse.
 - `account_id` hamesha tenant ka apna account; dusre ka account refuse.

@@ -57,11 +57,11 @@ describe("RecommendationsPanel", () => {
     expect((await screen.findByRole("alert")).textContent).toMatch(/Could not load performance data/);
   });
 
-  it("owner sees Send to Approvals only on scale and pause rows", async () => {
+  it("owner sees Send to Approvals on every row except hold", async () => {
     fetchMock.mockResolvedValueOnce(json(base()));
     render(<RecommendationsPanel clientId="c1" isOwner />);
     await screen.findByText("Winner ad");
-    expect(screen.getAllByRole("button", { name: "Send to Approvals" })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "Send to Approvals" })).toHaveLength(3);
   });
   it("sends the ad id and action, then shows success and disables the button", async () => {
     fetchMock.mockResolvedValueOnce(json(base())).mockResolvedValueOnce(json({ decision: { id: "d1" } }, 201));

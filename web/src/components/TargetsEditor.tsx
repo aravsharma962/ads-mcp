@@ -11,7 +11,7 @@ const toForm = (t: Targets, keys: MetricKey[]): Form =>
     return [k, { min: b.min === null ? "" : String(b.min), max: b.max === null ? "" : String(b.max) }];
   })) as Form;
 
-export default function TargetsEditor({ clientId, initial, businessType = "ecommerce", currency }: { clientId: string; initial: Targets; businessType?: BusinessType; currency?: string }) {
+export default function TargetsEditor({ clientId, initial, businessType = "ecommerce", currency, canEdit = true }: { clientId: string; initial: Targets; businessType?: BusinessType; currency?: string; canEdit?: boolean }) {
   const keys = metricsForType(businessType);
   const [form, setForm] = useState<Form>(toForm(initial, keys));
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -42,7 +42,7 @@ export default function TargetsEditor({ clientId, initial, businessType = "ecomm
 
   return (
     <form onSubmit={save} className="space-y-4">
-      {presetsFor(businessType, currency).length > 0 && (
+      {canEdit && presetsFor(businessType, currency).length > 0 && (
         <div className="bg-gray-100 p-4">
           <p className="font-semibold">Not sure what a {businessType === "saas_b2b" ? "signup" : "lead"} should cost?</p>
           <p className="mt-1 text-gray-700">Start from a typical figure in India, then change it to what one is worth to this client.</p>
@@ -54,7 +54,7 @@ export default function TargetsEditor({ clientId, initial, businessType = "ecomm
           </div>
         </div>
       )}
-      <table className="w-full rounded bg-white text-sm shadow">
+      <div className="overflow-x-auto"><table className="w-full rounded bg-white text-sm shadow">
         <thead><tr className="border-b text-left"><th className="p-3">Metric</th><th className="p-3">Better when</th><th className="p-3">Min</th><th className="p-3">Max</th></tr></thead>
         <tbody>
           {keys.map((k) => (
@@ -63,16 +63,16 @@ export default function TargetsEditor({ clientId, initial, businessType = "ecomm
               <td className="p-3 text-gray-500">{DIRECTION[k]}</td>
               {(["min", "max"] as const).map((f) => (
                 <td key={f} className="p-3">
-                  <input aria-label={`${metricLabel(businessType, k)} ${f}`} inputMode="decimal" value={form[k]?.[f] ?? ""} onChange={(e) => setForm({ ...form, [k]: { ...(form[k] ?? { min: "", max: "" }), [f]: e.target.value } })} className="w-24 rounded border px-2 py-1" />
+                  <input disabled={!canEdit} aria-label={`${metricLabel(businessType, k)} ${f}`} inputMode="decimal" value={form[k]?.[f] ?? ""} onChange={(e) => setForm({ ...form, [k]: { ...(form[k] ?? { min: "", max: "" }), [f]: e.target.value } })} className="w-24 rounded border px-2 py-1" />
                 </td>
               ))}
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
       <div className="flex items-center gap-3">
-        <button className="rounded bg-black px-4 py-2 text-white">Save</button>
-        <button type="button" onClick={() => send({ reset: true })} className="rounded border px-4 py-2">Reset to defaults</button>
+        {canEdit ? <><button className="rounded bg-black px-4 py-2 text-white">Save</button>
+        <button type="button" onClick={() => send({ reset: true })} className="rounded border px-4 py-2">Reset to defaults</button></> : <p className="text-gray-700">Your role can view targets but not change them.</p>}
         {msg && <span role="status" className={msg.ok ? "text-emerald-800" : "text-rose-700"}>{msg.text}</span>}
       </div>
       <p className="text-xs text-gray-500">Leave a field empty for no limit. The min/max pair is the acceptable band. Metrics without a target show "Set a target" instead of a status.</p>

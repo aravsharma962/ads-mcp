@@ -46,6 +46,21 @@ def test_missing_actions_are_zero():
     assert r["purchase_value"] == 0.0 and r["roas"] == 0.0
 
 
+def test_whatsapp_chats_count_only_when_there_are_no_leads():
+    act = lambda **k: [{"action_type": t, "value": v} for t, v in k.items()]
+    chat = {"action_type": "onsite_conversion.messaging_conversation_started_7d", "value": "9"}
+    row = lambda actions: parse_insights_row({**RAW, "actions": actions}, "ad")
+    r = row([chat])
+    assert (r["leads"], r["lead_source"]) == (9, "chats"), r
+    r = row([chat, *act(lead="4")])                                    # never 13, and leads win even when there are fewer
+    assert (r["leads"], r["lead_source"]) == (4, "leads"), r
+    r = row([chat, *act(lead="0"), {"action_type": "onsite_conversion.lead_grouped", "value": "6"}])
+    assert (r["leads"], r["lead_source"]) == (6, "leads"), r
+    r = row([{**chat, "value": "0"}])
+    assert (r["leads"], r["lead_source"]) == (0, None), r
+    assert parse_insights_row({}, "ad")["lead_source"] is None
+
+
 def test_leads_use_lead_action_and_never_double_count_grouped():
     both = [{"action_type": "lead", "value": "12"}, {"action_type": "onsite_conversion.lead_grouped", "value": "12"}]
     assert parse_insights_row({**RAW, "actions": both}, "campaign")["leads"] == 12      # superset, not 24

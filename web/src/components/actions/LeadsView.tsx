@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import type { LeadsResponse } from "@/lib/actions/types";
 import DateRange, { presetRange, type Range } from "../DateRange";
@@ -56,6 +57,7 @@ export default function LeadsView({ clientId }: { clientId: string }) {
           )}
           {data.truncated && <p className="text-xs text-gray-500">Only the most recent leads are shown. Try a shorter range.</p>}
           <p className="text-xs text-gray-500">Only leads from your website tracker are included. Meta Instant Form leads are not included. Statuses are marked by you; costs use leads attributed to an ad (organic leads are excluded); qualified counts Qualified and Won.</p>
+          <p className="text-sm"><Link href={`/clients/${clientId}/revenue#lead-quality`} className="underline underline-offset-4">See which ads bring good leads</Link></p>
         </>
       ))}
     </div>

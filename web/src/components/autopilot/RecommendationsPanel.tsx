@@ -14,7 +14,7 @@ type Sent = { kind: "ok" | "err"; text: string };
 export default function RecommendationsPanel({ clientId, isOwner = false }: { clientId: string; isOwner?: boolean }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [sent, setSent] = useState<Record<string, Sent>>({});
-  async function send(adId: string, action: "scale" | "pause") {
+  async function send(adId: string, action: Exclude<RecAction, "hold">) {
     setBusy(adId);
     try {
       const res = await fetch(`/api/clients/${clientId}/recommendations/propose`, {
@@ -34,7 +34,7 @@ export default function RecommendationsPanel({ clientId, isOwner = false }: { cl
     <section aria-label="Dry run recommendations" className="mt-5 max-w-3xl space-y-2">
       <h2 className="font-medium">Dry run recommendations</h2>
       <p className="rounded border p-3 text-sm text-gray-700">
-        Suggestions only. Nothing here changes anything in Meta. To act on one, send it to the Approvals tab, which checks every rule again before it runs. Budget reductions stay suggestions for now.
+        Suggestions only. Nothing here changes anything in Meta. To act on one, send it to the Approvals tab, which checks every rule again before it runs.
       </p>
       {loading && !data && <p role="status" className="text-sm text-gray-500">Loading...</p>}
       {error && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-rose-800">{error}</p>}
@@ -60,9 +60,9 @@ export default function RecommendationsPanel({ clientId, isOwner = false }: { cl
                       <td className="max-w-md break-words p-2 text-gray-700">{r.action === "hold" ? r.hold_reason : r.reasons.join(". ")}</td>
                       {isOwner && (
                         <td className="p-2">
-                          {(r.action === "scale" || r.action === "pause") && (
+                          {r.action !== "hold" && (
                             <>
-                              <button type="button" disabled={busy !== null || sent[r.ad_id]?.kind === "ok"} onClick={() => send(r.ad_id, r.action as "scale" | "pause")}
+                              <button type="button" disabled={busy !== null || sent[r.ad_id]?.kind === "ok"} onClick={() => send(r.ad_id, r.action as Exclude<RecAction, "hold">)}
                                 className="rounded border px-2 py-1 text-xs disabled:opacity-50">
                                 {busy === r.ad_id ? "Sending..." : "Send to Approvals"}
                               </button>

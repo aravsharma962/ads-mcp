@@ -194,6 +194,80 @@ def test_hub_tool_ok_foreign_denied_and_audited():
     writes(False)
 
 
+CREATE_TOOLS = ("ads_create_campaign", "ads_create_ad_set", "ads_create_ad", "ads_create_ad_creative", "ads_upload_ad_image",
+                "ads_create_custom_audience", "ads_create_lookalike_audience", "ads_create_lead_form")
+LOOKUPS = ("ads_search_interests", "ads_search_behaviors", "ads_search_demographics", "ads_search_geo_locations",
+           "ads_estimate_audience_size")
+
+
+def test_writes_off_lets_only_lookups_through():
+    for off in (None, "0", "true"):
+        writes(False)
+        if off:
+            os.environ["ENABLE_META_WRITES"] = off
+        for tool in LOOKUPS:
+            with patch.object(byads.requests, "post", return_value=resp(ok_reply([{"key": "1"}]))) as p:
+                assert internal(tool, {"query": "Gurugram"})["ok"] is True, tool
+                assert p.call_args.kwargs["headers"]["X-Ads-Write-Mode"] == "paused-only"
+        blocked = [t for t in byads.ALLOWED_TOOLS if t not in LOOKUPS] + ["ads_update_entity", "ads_get_leads", "", "ads_search_interests "]
+        assert set(CREATE_TOOLS) <= set(blocked)
+        for tool in blocked:
+            with patch.object(byads.requests, "post") as p:
+                assert "not enabled" in internal(tool, {"page_id": "1000000000001"})["error"], tool
+                assert not p.called
+    writes(False)
+
+
+def test_read_only_list_is_exact_and_has_no_writer():
+    assert byads.READ_ONLY_TOOLS == set(LOOKUPS) and byads.READ_ONLY_TOOLS <= set(byads.ALLOWED_TOOLS)
+    assert not any(w in t for t in byads.READ_ONLY_TOOLS for w in ("create", "update", "delete", "upload", "lead"))
+    assert not byads.is_read_only(None) and not byads.is_read_only(["ads_search_interests"])
+
+
+def test_lookups_still_need_the_tenants_own_account():
+    writes(False)
+    with patch.object(byads.requests, "post") as p:
+        assert "do not have access" in internal("ads_search_geo_locations", {"query": "Delhi"}, tenant=B)["error"]
+        assert not p.called
+    from tenancy import Tenant, reset_current, set_current
+    ctx = set_current(Tenant(A.id, "A", "x", "web"))                      # not through the internal API
+    try:
+        with patch.object(byads.requests, "post") as p:
+            assert "not available" in hosted_app.meta_build("act_111", "ads_search_geo_locations", {"query": "Delhi"})["error"]
+            assert not p.called
+    finally:
+        reset_current(ctx)
+
+
+FORM = {"page_id": "1000000000001", "name": "Site visit", "questions": [{"type": "PHONE"}], "privacy_policy_url": "https://x.in/p",
+        "is_optimized_for_quality": True,
+        "thank_you_page": {"title": "Thank you", "body": "We will call", "button_type": "VIEW_WEBSITE", "website_url": "https://x.in"}}
+
+
+def test_lead_form_tools_take_only_known_arguments():
+    _, p = call("ads_create_lead_form", FORM)
+    assert p.call_args.kwargs["json"]["params"]["arguments"] == FORM         # no account_id added
+    call("ads_get_lead_forms", {"page_id": "1000000000001", "limit": 50, "fields": ["id", "name"]})
+    for bad in ({**FORM, "context_card": {"cover_image_url": "https://x"}}, {**FORM, "tracking_parameters": {}},
+                {**FORM, "account_id": "act_111"}, {**FORM, "thank_you_page": {**FORM["thank_you_page"], "gated_file_url": "https://x"}},
+                {**FORM, "thank_you_page": "x"}):
+        raises(lambda: call("ads_create_lead_form", bad), "forbidden")
+    for page in ("", "abc", "12", "me", "1000000000001/leads"):
+        raises(lambda: call("ads_create_lead_form", {**FORM, "page_id": page}), "Invalid page_id")
+        raises(lambda: call("ads_get_lead_forms", {"page_id": page}), "Invalid page_id")
+
+
+def test_amounts_that_are_not_real_numbers_cannot_pass_the_cap():
+    for key in ("daily_budget", "bid_amount"):
+        for bad in ("nan", float("nan"), True, "inf", float("inf")):
+            raises(lambda: byads.check_arguments("ads_create_campaign", {"name": "x", key: bad}, "act_111"), key)
+
+
+def test_people_and_form_changes_stay_out():
+    for bad in ("ads_get_leads", "ads_get_ad_leads", "ads_update_lead_form", "ads_create_test_lead", "ads_get_lead_form_details"):
+        raises(lambda: byads.call_builder(bad, {}, "t", "act_111"), "forbidden")
+
+
 def test_no_secrets_in_audit():
     blob = json.dumps(store.audit)
     assert "TOKEN_A_SECRET" not in blob and "BUILDER_KEY_SECRET_999" not in blob and SECRET not in blob

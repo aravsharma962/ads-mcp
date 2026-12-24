@@ -44,7 +44,7 @@ export default function ActionsView({ clientId, isOwner = false }: { clientId: s
   return (
     <div className="space-y-4">
       <p className="rounded bg-gray-50 p-3 text-sm text-gray-700">
-        {writesEnabled
+        {applyData?.demo ? "This is the demo client. The buttons below work as they would on a real client, but nothing is sent to Meta." : writesEnabled
           ? "Verdicts are suggestions. The buttons below change your live Meta ad account, and only after you confirm."
           : "These are suggestions only. Nothing is changed in Meta: you decide what to do in Ads Manager."}
       </p>
@@ -73,7 +73,7 @@ export default function ActionsView({ clientId, isOwner = false }: { clientId: s
         </>
       )}
       {pending && (
-        <ApplyConfirm adName={pending.ad.name} action={pending.action} busy={busy} error={applyError}
+        <ApplyConfirm adName={pending.ad.name} action={pending.action} busy={busy} error={applyError} demo={applyData?.demo === true}
           onConfirm={confirmApply} onCancel={() => { if (!busy) { setPending(null); setApplyError(null); } }} />
       )}
     </div>

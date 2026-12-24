@@ -28,6 +28,5 @@ Autopilot Live mode never pauses because of the target. Those pauses always need
 - The hub caps `bid_amount` the same way as `daily_budget`.
 - New clients no longer get a CPM target of 13 to 14. Saved targets are not touched.
 
-## Not in this phase
-City targeting, lead forms, WhatsApp ads, a ROAS goal in Meta, lowering budgets from the app.
-Nothing here has been run against a real Meta account yet.
+## Still open
+A ROAS goal in Meta. Nothing here has been run against a real Meta account yet.

@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { useApi } from "../actions/useApi";
+import AdNotes from "./AdNotes";
+import { send as sendJson } from "../creative/send";
 import type { CompetitorsResponse, ObservationsResponse, ObservationView, Fact } from "@/lib/competitors/types";
 
 const SOURCE: Record<string, string> = { landing_page: "Landing page read", ad_manual: "Ad note (typed by a person)", note: "Note" };
@@ -22,7 +24,21 @@ async function send(url: string, method: string, body?: unknown): Promise<{ ok: 
   }
 }
 
-function Observation({ o }: { o: ObservationView }) {
+/** Puts an idea into Experiments as a draft. Nothing starts by itself. */
+function SaveAsExperiment({ clientId, text }: { clientId: string; text: string }) {
+  const [state, setState] = useState<"new" | "busy" | "saved">("new");
+  const [msg, setMsg] = useState<string | null>(null);
+  async function save() {
+    setState("busy"); setMsg(null);
+    const r = await sendJson(`/api/clients/${clientId}/experiments`, "POST", { name: text.slice(0, 120), hypothesis: text });
+    setState(r.ok ? "saved" : "new");
+    if (!r.ok) setMsg(r.error);
+  }
+  if (state === "saved") return <span role="status" className="ml-2 text-gray-600">Saved as a draft in Experiments.</span>;
+  return <><button type="button" disabled={state === "busy"} className="ml-2 underline underline-offset-4" onClick={save}>Save as an experiment draft</button>{msg && <span role="alert" className="ml-2 text-over-ink">{msg}</span>}</>;
+}
+
+function Observation({ o, clientId, canWrite }: { o: ObservationView; clientId: string; canWrite: boolean }) {
   return (
     <article className="space-y-2 rounded border p-3 text-sm" aria-label={`Observation ${o.observed_at}`}>
       <p className="font-medium">{SOURCE[o.source] ?? o.source} <span className="font-normal text-gray-500">{o.observed_at.slice(0, 10)}</span></p>
@@ -33,7 +49,7 @@ function Observation({ o }: { o: ObservationView }) {
       {o.hypotheses.length > 0 && <section aria-label="Hypotheses"><h4 className="font-medium">Hypotheses (guesses, not proven)</h4>
         <ul className="list-disc pl-5">{o.hypotheses.map((h, i) => <li key={i}>{h.text}</li>)}</ul></section>}
       {o.recommended_tests.length > 0 && <section aria-label="Tests to try"><h4 className="font-medium">Tests you could try</h4>
-        <ul className="list-disc pl-5">{o.recommended_tests.map((h, i) => <li key={i}>{h.text}</li>)}</ul></section>}
+        <ul className="list-disc pl-5">{o.recommended_tests.map((h, i) => <li key={i}>{h.text}{canWrite && <SaveAsExperiment clientId={clientId} text={h.text} />}</li>)}</ul></section>}
       <section aria-label="Unknowns"><h4 className="font-medium">What we cannot know</h4>
         <ul className="list-disc pl-5">{o.unknowns.map((u, i) => <li key={i}>{u}</li>)}</ul></section>
       <section aria-label="Limitations"><h4 className="font-medium">Limits of this reading</h4>
@@ -46,6 +62,7 @@ function Detail({ clientId, id, canWrite, onChanged }: { clientId: string; id: s
   const [reload, setReload] = useState(0);
   const [note, setNote] = useState("");
   const [adUrl, setAdUrl] = useState("");
+  const [ads, setAds] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const base = `/api/clients/${clientId}/competitors/${id}`;
@@ -74,9 +91,11 @@ function Detail({ clientId, id, canWrite, onChanged }: { clientId: string; id: s
         </div>
       )}
       {msg && <p role="alert" className="rounded bg-red-50 p-2 text-sm text-rose-800">{msg}</p>}
+      <button type="button" className="rounded border px-3 py-1 text-sm" aria-expanded={ads} onClick={() => setAds(!ads)}>{ads ? "Hide their Ad Library ads" : "Their Ad Library ads"}</button>
+      {ads && <AdNotes clientId={clientId} competitorId={id} canWrite={canWrite} onIdeas={() => { setReload((n) => n + 1); onChanged(); }} />}
       {loading && !data && <p role="status" className="text-sm text-gray-500">Loading...</p>}
       {error && <p role="alert" className="rounded bg-red-50 p-2 text-sm text-rose-800">{error}</p>}
-      {data && (data.observations.length === 0 ? <p className="text-sm text-gray-600">Nothing recorded yet.</p> : <div className="space-y-2">{data.observations.map((o) => <Observation key={o.id} o={o} />)}</div>)}
+      {data && (data.observations.length === 0 ? <p className="text-sm text-gray-600">Nothing recorded yet.</p> : <div className="space-y-2">{data.observations.map((o) => <Observation key={o.id} o={o} clientId={clientId} canWrite={canWrite} />)}</div>)}
     </div>
   );
 }

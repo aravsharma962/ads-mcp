@@ -1,12 +1,14 @@
 "use client";
 
 export type Range = { from: string; to: string };
-const iso = (d: Date) => d.toISOString().slice(0, 10);
+/** Calendar day in the viewer's time zone. In India the UTC day is still yesterday until 05:30. */
+const dayAgo = (now: Date, n: number) => {
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
 
 export function presetRange(days: number, now = new Date()): Range {
-  const to = new Date(now.getTime() - 86_400_000);
-  const from = new Date(to.getTime() - (days - 1) * 86_400_000);
-  return { from: iso(from), to: iso(to) };
+  return { from: dayAgo(now, days), to: dayAgo(now, 1) };
 }
 
 export default function DateRange({ value, onChange }: { value: Range; onChange: (r: Range) => void }) {

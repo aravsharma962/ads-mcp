@@ -16,7 +16,9 @@ import internal_api
 import contextvars
 
 import byads
-from ads_api import MetaError, get_meta_campaigns, get_meta_insights, raise_budget, set_object_status
+import capi
+import health
+from ads_api import MetaError, get_meta_campaigns, get_meta_insights, lower_budget, raise_budget, set_object_status
 from performance import DENIED, performance_for_client
 from store import get_store
 from targets import check_campaign
@@ -113,6 +115,7 @@ def meta_ads_insights(external_id: str, date_from: str, date_to: str, level: str
 
 NOT_AVAILABLE = "Write tools are not available on this connection."
 NOT_ENABLED = "Changes in Meta are not enabled on this platform."
+CAPI_NOT_ENABLED = "Sending lead results to Meta is not enabled on this platform."
 WRITE_LEVELS = {"ad", "adset", "campaign"}
 
 
@@ -172,13 +175,36 @@ def meta_raise_budget(external_id: str, object_id: str, level: str, percent: int
 
 
 @write_mcp.tool()
+def meta_lower_budget(external_id: str, object_id: str, level: str, percent: int) -> dict:
+    """Lower the daily budget of one Meta ad set or campaign by 1 to 20 percent (changes the live account).
+
+    external_id: ad account ID. object_id: the adset/campaign ID. level: adset or campaign. percent: whole
+    number 1..20. Never raises a budget, never goes below the ad account's minimum, never touches lifetime
+    budgets. Internal API only, never over MCP.
+    """
+    account = norm_account(external_id)
+    args = {"external_id": account, "object_id": object_id, "level": level, "percent": percent}
+    return _write_call("meta_lower_budget", args, level, external_id,
+                       lambda token, acc: lower_budget(object_id, percent, token, acc))
+
+
+@write_mcp.tool()
+def platform_status() -> dict:
+    """Which optional parts of this server are switched on (yes/no only, never values). Read-only, internal API only."""
+    if not writes_allowed.get():                       # same internal-only marker as the write tools
+        return {"error": NOT_AVAILABLE}
+    return health.platform_status()
+
+
+@write_mcp.tool()
 def meta_build(external_id: str, tool: str, arguments: dict | None = None) -> dict:
     """Build campaigns, ad sets, ads, creatives and audiences through the builder (always created PAUSED).
 
     external_id: ad account ID. tool: one of the builder's allowed tools (ads_create_campaign, ads_create_ad_set,
     ads_create_ad, ads_create_ad_creative, ads_upload_ad_image, ads_create_custom_audience,
     ads_create_lookalike_audience, ads_estimate_audience_size, ads_get_targeting_description, ads_search_interests,
-    ads_search_behaviors, ads_search_demographics, ads_search_geo_locations). arguments: that tool's arguments
+    ads_search_behaviors, ads_search_demographics, ads_search_geo_locations, ads_get_lead_forms,
+    ads_create_lead_form). arguments: that tool's arguments
     (account_id is filled in for you). Never activates anything; daily_budget is capped. Internal API only.
     """
     tenant = current_tenant()
@@ -192,7 +218,8 @@ def meta_build(external_id: str, tool: str, arguments: dict | None = None) -> di
 
     if not writes_allowed.get():
         return done("denied", {"error": NOT_AVAILABLE})
-    if os.environ.get("ENABLE_META_WRITES") != "1":
+    # Look-ups (search, audience estimate) change nothing in Meta, so they alone work while writes are off.
+    if os.environ.get("ENABLE_META_WRITES") != "1" and not byads.is_read_only(tool):
         return done("denied", {"error": NOT_ENABLED})
     token = store.get_token(tenant.id, "meta", account)
     if token is None:
@@ -203,6 +230,50 @@ def meta_build(external_id: str, tool: str, arguments: dict | None = None) -> di
         msg = str(e)
         return done("denied" if msg.startswith(("forbidden", "Invalid")) else "error", {"error": msg})
     return done("ok", {"ok": True, "tool": tool, **res})
+
+
+@write_mcp.tool()
+def meta_send_crm_event(external_id: str, dataset_id: str, event_name: str, event_time: int,
+                        lead_id: str, event_id: str) -> dict:
+    """Tell Meta which stage one of its instant form leads reached (Conversions API for CRM).
+
+    external_id: ad account ID. dataset_id: a dataset (pixel) of that account. event_name: lead, qualified,
+    appointment or sale. event_time: Unix seconds, at most 7 days old. lead_id: the 15 to 17 digit Meta lead id.
+    event_id: a fixed id for this event, so a retry is not counted twice. No phone, email or name is ever sent.
+    Needs ENABLE_META_WRITES=1 and ENABLE_META_CAPI=1. Internal API only, never over MCP.
+    """
+    tenant = current_tenant()
+    store = get_store()
+    account = norm_account(external_id)
+    # Until the input is checked, a field could hold anything (a phone number, say), so none of it is logged.
+    args = {"external_id": account}
+
+    def done(result: str, out: dict):
+        store.log_audit(tenant.id, tenant.key_label, "meta_send_crm_event", args, result)
+        return out
+
+    if not writes_allowed.get():
+        return done("denied", {"error": NOT_AVAILABLE})
+    if os.environ.get("ENABLE_META_WRITES") != "1":
+        return done("denied", {"error": NOT_ENABLED})
+    if os.environ.get("ENABLE_META_CAPI") != "1":
+        return done("denied", {"error": CAPI_NOT_ENABLED})
+    try:
+        event = capi.build_event(event_name, event_time, lead_id, event_id)
+        capi.check_dataset_id(dataset_id)
+    except MetaError as e:
+        return done("denied", {"error": str(e)})
+    # The lead id identifies a person's form entry, so the audit log never holds it.
+    args.update(dataset_id=dataset_id, event_name=event_name, event_time=event_time, event_id=event_id)
+    token = store.get_token(tenant.id, "meta", account)
+    if token is None:
+        return done("denied", {"error": "You do not have access to this account."})
+    try:
+        res = capi.send_event(dataset_id, event, token, account)
+    except MetaError as e:
+        msg = str(e)
+        return done("denied" if msg.startswith(("forbidden", "Invalid")) else "error", {"error": msg})
+    return done("ok", {"ok": True, **res})
 
 
 @mcp.tool()

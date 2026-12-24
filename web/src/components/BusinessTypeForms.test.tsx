@@ -63,6 +63,11 @@ describe("BusinessTypeSelect", () => {
 });
 
 describe("TargetsEditor by business type", () => {
+  it("read-only roles see targets without any way to change them", () => {
+    render(<TargetsEditor clientId="c1" businessType="lead_gen" currency="INR" canEdit={false} initial={defaultTargetsFor("lead_gen")} />);
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.getByLabelText("Cost per lead (CPL) max")).toBeDisabled();
+  });
   it("a typical figure fills the cost target but saves nothing until Save", () => {
     render(<TargetsEditor clientId="c1" businessType="lead_gen" currency="INR" initial={defaultTargetsFor("lead_gen")} />);
     fireEvent.click(screen.getByRole("button", { name: "Real estate, ₹900" }));

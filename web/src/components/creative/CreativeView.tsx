@@ -63,7 +63,7 @@ export default function CreativeView({ clientId, canWrite = false, canApprove = 
 
   return (
     <section aria-label="Creative studio" className="max-w-3xl space-y-4">
-      <h1 className="text-lg font-medium">Creative studio</h1>
+      <h2 className="text-lg font-medium">Texts</h2>
       <p className="rounded border p-3 text-sm text-gray-700">
         {lib.data?.policy_note ?? "The policy check is automatic and simple. It is not an approval from Meta, and Meta may still reject an ad."} Nothing here publishes an ad.
       </p>

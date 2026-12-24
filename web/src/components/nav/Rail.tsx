@@ -4,13 +4,15 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { CLIENT_NAV_GROUPS, groupForPath, type NavIcon } from "./groups";
 
-const ICONS: Record<NavIcon | "clients" | "team" | "out", React.ReactNode> = {
+const ICONS: Record<NavIcon | "clients" | "team" | "brand" | "check" | "out", React.ReactNode> = {
   today: <path d="M4 7h11M4 12h16M4 17h7M13 3v18" />,
   results: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
   create: <path d="M12 4v16M4 12h16" />,
   setup: <><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.5" /><circle cx="8" cy="17" r="2.5" /></>,
   clients: <path d="M4 20V6l8-3v17M12 9h8v11M2 20h20M8 8v0M8 12v0M8 16v0M16 13v0M16 17v0" />,
   team: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.5-4 3-6 6.5-6s6 2 6.5 6M16 4.8a3.5 3.5 0 010 6.4M18.5 14.5c1.8.8 2.8 2.7 3 5.5" /></>,
+  brand: <path d="M5 4h14v11H5zM9 8h6M9 11h4M8 20h8M12 15v5" />,
+  check: <path d="M4 6l2 2 3-4M4 13l2 2 3-4M4 20l2 2 3-4M13 7h7M13 14h7M13 20h7" />,
   out: <path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9" />,
 };
 const Icon = ({ name }: { name: keyof typeof ICONS }) => (
@@ -39,6 +41,8 @@ export default function Rail({ isOwner }: { isOwner: boolean }) {
       <div className="ml-auto flex gap-1 lg:ml-0 lg:mt-auto lg:flex-col lg:gap-3">
         {clientId && link("/clients", "clients", "Clients", false)}
         {!clientId && isOwner && link("/settings/team", "team", "Team", !!pathname?.startsWith("/settings/team"))}
+        {!clientId && isOwner && link("/settings/branding", "brand", "Branding", !!pathname?.startsWith("/settings/branding"))}
+        {!clientId && isOwner && link("/settings/health", "check", "Setup check", !!pathname?.startsWith("/settings/health"))}
         <form action="/api/auth/logout" method="post">
           <button className={`${ITEM} text-rail-muted hover:text-white`}><span className={face(false)}><Icon name="out" /></span>Sign out</button>
         </form>

@@ -34,6 +34,16 @@ function targetHold(a: AdAction): string {
 }
 
 /**
+ * Is a budget cut the right size of step for this ad? Medium-confidence pauses and tiring ads that miss the target.
+ * Shared with Approvals and the apply path, which check it again on fresh numbers.
+ */
+export function isReduceCandidate(a: AdAction): boolean {
+  if (a.recent.spend <= 0) return false;
+  if (a.verdict === "pause") return a.confidence === "medium";
+  return a.verdict === "refresh_creative" && a.confidence !== "low" && a.target?.state !== "on_target";
+}
+
+/**
  * Turns the Actions verdicts into scale / hold / reduce / pause proposals. Pure and dry run: it only describes
  * what could be done. Applying anything still goes through Approvals, which re-checks every rule.
  */
@@ -49,14 +59,15 @@ export function recommend(input: { actions: AdAction[]; rules: ActionRules; touc
       if ((t.action === "pause" || t.action === "resume") && age < PAUSE_RESUME_COOLDOWN_DAYS * DAY) {
         return hold(a, `This ad was ${t.action === "pause" ? "paused" : "resumed"} in the last ${PAUSE_RESUME_COOLDOWN_DAYS} days. Leave it alone.`);
       }
-      if (t.action === "scale" && age < SCALE_COOLDOWN_DAYS * DAY && a.verdict !== "pause") {
+      // A pause may follow a budget change at once. Another budget change may not.
+      if ((t.action === "scale" || t.action === "reduce") && age < SCALE_COOLDOWN_DAYS * DAY && (a.verdict !== "pause" || isReduceCandidate(a))) {
         return hold(a, `The budget was changed in the last ${SCALE_COOLDOWN_DAYS} days. Wait before changing it again.`);
       }
     }
     switch (a.verdict) {
       case "pause":
         if (a.confidence === "high") return rec(a, "pause", null, null);
-        if (a.confidence === "medium") return rec(a, "reduce", -REDUCE_PCT, null);
+        if (isReduceCandidate(a)) return rec(a, "reduce", -REDUCE_PCT, null);
         return hold(a, "Low confidence: too little data to pause this ad.");
       case "refresh_creative":
         if (a.target?.state === "on_target") return hold(a, "Still on target, but people are tiring of it. Prepare a new creative and leave the budget alone.");

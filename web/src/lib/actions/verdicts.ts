@@ -196,7 +196,7 @@ export function computeActions(input: {
     }
 
     return {
-      ...(target ? { target } : {}), basis,
+      ...(target ? { target } : {}), ...(row.lead_source === "chats" ? { chats: true } : {}), basis,
       ad_id: keyOf(row), name: row.name, thumbnail_url: row.thumbnail_url, campaign_id: row.campaign_id, adset_id: row.adset_id,
       verdict, confidence, reasons, signals, recent, previous, suggestion,
     };

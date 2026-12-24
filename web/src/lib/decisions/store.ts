@@ -2,10 +2,12 @@ import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ClientRow } from "@/lib/api";
 import type { AdAction } from "@/lib/actions/types";
-import { MAX_SCALE_PERCENT, applyAction } from "@/lib/actions/apply";
+import { MAX_SCALE_PERCENT, REDUCE_PERCENT, applyAction } from "@/lib/actions/apply";
+import { isNotMigrated } from "@/lib/demo/client";
+import { isReduceCandidate } from "@/lib/recommendations/recommend";
 import { createServiceClient } from "@/lib/supabase/service";
 import {
-  DECISION_TTL_MS, MAX_PROPOSAL_AGE_MS, POLICY_VERSION,
+  DECISION_TTL_MS, MAX_PROPOSAL_AGE_MS, POLICY_VERSION, needsMetaCheck,
   type DecisionRow, type DecisionStatus, type ProposalKind, type ProposalPayload,
 } from "./types";
 
@@ -19,9 +21,12 @@ type A = { ctx: { tenantId: string; userId: string | null }; db: SupabaseClient 
 
 const fail = (status: number, error: string): Fail => ({ ok: false, status, error });
 const OPEN: DecisionStatus[] = ["pending", "approved", "executing"];
-const COLS = "id, client_id, kind, ad_id, ad_name, payload, payload_hash, status, expires_at, created_at, approved_at, rejected_at, reject_reason, executed_at, result, error, policy_version";
+/** All columns, so a list still loads before migration 017 adds executing_at. toRow picks the fields that may leave the server. */
+const COLS = "*";
 const MAX_LIST = 100;
 const isUniqueViolation = (e: { code?: string; message?: string } | null) => !!e && (e.code === "23505" || /duplicate key|unique/i.test(e.message ?? ""));
+const NEEDS_UPDATE = "This needs a database update first. Run supabase/migrations/017_demo_reduce.sql in the Supabase SQL Editor, then try again.";
+const NEEDS_TABLE = "Approvals need a database update first. Run supabase/migrations/008_decisions.sql in the Supabase SQL Editor, then try again.";
 const MSG_FAILED = "Could not complete the change. Check Ads Manager before trying again.";
 const MSG_NOT_RECORDED = "The change was attempted but the result could not be recorded. Check Ads Manager before trying again.";
 
@@ -41,13 +46,15 @@ export function hashPayload(payload: ProposalPayload): string {
 }
 
 /**
- * Builds the payload from a freshly computed verdict. Refuses (fail) if the ad's verdict is not pause/scale for that kind
+ * Builds the payload from a freshly computed verdict. Refuses (fail) if the ad does not qualify for that kind of change
  * or the data is older than MAX_PROPOSAL_AGE_MS. `dataAt` is when the metrics were computed (defaults to now).
  */
 export function buildPayload(
   ad: AdAction, kind: ProposalKind, ctx: { currency: string; windowDays: number; now: Date; dataAt?: Date },
 ): { ok: true; payload: ProposalPayload; hash: string } | Fail {
-  if (ad.verdict !== kind) return fail(409, `This ad is no longer recommended for ${kind === "pause" ? "pausing" : "scaling"}. Refresh the list.`);
+  if (kind === "reduce" ? !isReduceCandidate(ad) : ad.verdict !== kind) {
+    return fail(409, `This ad is no longer recommended for ${{ pause: "pausing", scale: "scaling", reduce: "a budget cut" }[kind]}. Refresh the list.`);
+  }
   const dataAt = ctx.dataAt ?? ctx.now;
   if (Number.isNaN(dataAt.getTime()) || ctx.now.getTime() - dataAt.getTime() > MAX_PROPOSAL_AGE_MS) {
     return fail(409, "The numbers for this ad are too old to propose a change. Refresh the data and try again.");
@@ -56,10 +63,10 @@ export function buildPayload(
     kind,
     ad_id: ad.ad_id,
     ad_name: ad.name,
-    verdict: kind,
+    verdict: ad.verdict as ProposalPayload["verdict"],
     confidence: ad.confidence,
     reasons: [...ad.reasons],
-    ...(kind === "scale" ? { percent: MAX_SCALE_PERCENT } : {}),
+    ...(kind === "scale" ? { percent: MAX_SCALE_PERCENT } : kind === "reduce" ? { percent: REDUCE_PERCENT } : {}),
     window_days: ctx.windowDays,
     data_timestamp: dataAt.toISOString(),
     currency: ctx.currency,
@@ -78,7 +85,7 @@ function toRow(r: Raw): DecisionRow {
     id: r.id, client_id: r.client_id, kind: r.kind, ad_id: r.ad_id, ad_name: r.ad_name ?? null,
     payload: r.payload, payload_hash: r.payload_hash, status: r.status, expires_at: r.expires_at, created_at: r.created_at,
     approved_at: r.approved_at ?? null, rejected_at: r.rejected_at ?? null, reject_reason: r.reject_reason ?? null,
-    executed_at: r.executed_at ?? null, result: r.result ?? null, error: r.error ?? null, policy_version: r.policy_version,
+    executed_at: r.executed_at ?? null, executing_at: r.executing_at ?? null, result: r.result ?? null, error: r.error ?? null, policy_version: r.policy_version,
   };
 }
 
@@ -94,10 +101,13 @@ export async function createDecision(
 ): Promise<{ ok: true; decision: DecisionRow; created: boolean } | Fail> {
   const { payload } = input;
   const findOpen = async () => {
-    const { data } = await svc.from("decisions").select(COLS).eq("client_id", input.clientId).eq("ad_id", payload.ad_id).eq("kind", payload.kind).in("status", OPEN).limit(1);
+    const { data, error } = await svc.from("decisions").select(COLS).eq("client_id", input.clientId).eq("ad_id", payload.ad_id).eq("kind", payload.kind).in("status", OPEN).limit(1);
+    // Checked on the read: for a write to a missing table PostgREST answers 404 with an empty body, which says nothing.
+    if (isNotMigrated(error)) return "missing" as const;
     return ((data ?? []) as Raw[])[0] ?? null;
   };
   const existing = await findOpen();
+  if (existing === "missing") return fail(409, NEEDS_TABLE);
   if (existing) return { ok: true, decision: toRow(existing), created: false };
 
   const { data, error } = await svc.from("decisions").insert({
@@ -109,9 +119,10 @@ export async function createDecision(
   }).select(COLS).single();
   if (isUniqueViolation(error)) {
     const again = await findOpen();   // lost a race with another request: return the winner
-    if (again) return { ok: true, decision: toRow(again), created: false };
+    if (again && again !== "missing") return { ok: true, decision: toRow(again), created: false };
     return fail(409, "This change was already proposed. Refresh the list.");
   }
+  if ((error as { code?: string } | null)?.code === "23514") return fail(409, NEEDS_UPDATE);   // the check constraint does not know this kind yet
   if (error || !data) return fail(502, "Could not save the proposal. Try again in a moment.");
   return { ok: true, decision: toRow(data as Raw), created: true };
 }
@@ -195,7 +206,11 @@ export async function executeDecision(
   const row = await loadOne(svc, client.id, input.id);
   if (!row) return fail(404, "Proposal not found.");
   if (row.status === "expired") return fail(410, EXPIRED);
-  if (row.status === "executing") return fail(409, "This change is already running. Refresh in a minute.");
+  if (row.status === "executing") {
+    return fail(409, needsMetaCheck(row as DecisionRow, input.now)
+      ? "This change started but never reported back. Check Meta Ads Manager, then mark it as done or not done."
+      : "This change is already running. Refresh in a minute.");
+  }
   if (row.status === "executed") return fail(409, "This change was already applied.");
   if (row.status !== "approved") return fail(409, row.status === "pending" ? "Approve this proposal before running it." : `This proposal is ${row.status} and cannot be run.`);
   if (Date.parse(row.expires_at) <= input.now.getTime()) {
@@ -227,4 +242,34 @@ export async function executeDecision(
   const done = await settle(svc, client.id, input.id, patch);
   if (!done) return fail(500, MSG_NOT_RECORDED);
   return { ok: true, decision: done };
+}
+
+/**
+ * The owner looked in Meta and says what happened to a change that got stuck: executing -> executed | failed. Nothing is sent
+ * to Meta and nothing is tried again. Refused until the change has been running for STUCK_AFTER_MS.
+ */
+export async function resolveStuckDecision(
+  svc: Db, input: { clientId: string; id: string; userId: string | null; outcome: "done" | "not_done"; now: Date },
+): Promise<{ ok: true; decision: DecisionRow } | Fail> {
+  const row = await loadOne(svc, input.clientId, input.id);
+  if (!row) return fail(404, "Proposal not found.");
+  if (row.status !== "executing") return fail(409, `This proposal is already ${row.status}.`);
+  if (!needsMetaCheck(row as DecisionRow, input.now)) return fail(409, "This change is still running. Wait 15 minutes from its start before settling it by hand.");
+  const done = input.outcome === "done";
+  const { data, error } = await svc.from("decisions").update({
+    status: done ? "executed" : "failed", executed_at: input.now.toISOString(), resolved_by: input.userId,
+    result: done ? { note: "Marked as done by the owner after checking Meta." } : null,
+    error: done ? null : "Marked as not done by the owner after checking Meta.",
+  }).eq("id", input.id).eq("client_id", input.clientId).eq("status", "executing").select(COLS);
+  if (isNotMigrated(error)) return fail(409, NEEDS_UPDATE);
+  if (error) return fail(502, "Could not save this. Try again in a moment.");
+  const rows = (data ?? []) as Raw[];
+  if (rows.length !== 1) return fail(409, "This proposal was just changed by someone else. Refresh the list.");
+
+  // The change log may hold the same open question. Settle it too, so cooldowns and Resume follow what really happened.
+  const log = await svc.from("action_log").update({ status: done ? "ok" : "error", error: done ? null : "The owner checked Meta: this change did not happen." })
+    .eq("client_id", input.clientId).eq("ad_id", row.ad_id).eq("action", row.kind).in("status", ["pending", "unknown"])
+    .gte("created_at", row.executing_at ?? row.approved_at ?? row.created_at);
+  if (log.error) console.error("action_log could not be settled");
+  return { ok: true, decision: toRow(rows[0]) };
 }

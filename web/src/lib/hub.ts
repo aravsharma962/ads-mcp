@@ -1,4 +1,5 @@
 import "server-only";
+import { DEMO_BLOCKED, namesDemo } from "@/lib/demo/guard";
 
 export class HubError extends Error {
   status: number;
@@ -32,6 +33,8 @@ type Init = { method?: string; body?: unknown; redact?: string[]; headers?: Reco
  * Only Content-Type, X-Hub-Secret and X-Tenant-Id are ever sent; caller-supplied headers are ignored.
  */
 export async function hubFetch(tenantId: string, path: string, init: Init = {}): Promise<{ status: number; body: any }> {
+  // Last line of defence: nothing that names a demo client, its account or its ads ever leaves this app.
+  if (namesDemo(init.body) || namesDemo(path.split("/"))) throw new HubError(409, DEMO_BLOCKED);
   const base = process.env.HUB_URL;
   const secret = process.env.HUB_SERVICE_SECRET;
   if (!base || !secret) throw new HubError(503, "The data service is not configured.");

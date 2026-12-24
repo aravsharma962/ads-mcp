@@ -4,7 +4,10 @@ import { EVENT_NAMES, type EventName, type EventRow, type RevenueSettings } from
 import type { ParsedEvent } from "./webhook";
 
 const COLS = "ad_id, campaign_id, adset_id, event_name, event_time, revenue, currency";
-const isUnique = (e: { code?: string; message?: string } | null) => !!e && (e.code === "23505" || /duplicate key|unique/i.test(e.message ?? ""));
+export const isUnique = (e: { code?: string; message?: string } | null) => !!e && (e.code === "23505" || /duplicate key|unique/i.test(e.message ?? ""));
+
+/** A table or column that does not exist yet (its migration has not been run). */
+export const isMissing = (e: { code?: string } | null | undefined) => !!e && ["42P01", "42703", "PGRST204", "PGRST205"].includes(e.code ?? "");
 
 const num = (v: unknown): number | null => {
   if (v === null || v === undefined || v === "") return null;
@@ -76,11 +79,14 @@ const sameInstant = (a: unknown, b: unknown) => { const x = Date.parse(String(a)
  * is "conflict": we keep the first one and tell the sender, rather than silently dropping a changed sale.
  */
 export async function insertEvent(svc: SupabaseClient, tenantId: string, clientId: string, e: ParsedEvent): Promise<"created" | "duplicate" | "conflict" | "error"> {
-  const { error } = await svc.from("conversion_events").insert({
+  const row: Record<string, unknown> = {
     tenant_id: tenantId, client_id: clientId, source: "entylo", dedup_key: e.dedup_key, lead_ref: e.lead_ref,
     campaign_id: e.campaign_id, adset_id: e.adset_id, ad_id: e.ad_id, event_name: e.event_name, event_time: e.event_time,
     revenue: e.revenue, currency: e.currency,
-  });
+  };
+  let { error } = await svc.from("conversion_events").insert(e.meta_lead_id ? { ...row, meta_lead_id: e.meta_lead_id } : row);
+  // Before migration 014 there is no column for the Meta lead id: keep the event, leave the id out.
+  if (error && e.meta_lead_id && isMissing(error)) ({ error } = await svc.from("conversion_events").insert(row));
   if (!error) return "created";
   if (!isUnique(error)) return "error";
   const { data, error: readErr } = await svc.from("conversion_events").select("event_time, revenue, currency")
@@ -88,7 +94,14 @@ export async function insertEvent(svc: SupabaseClient, tenantId: string, clientI
   if (readErr || !data) return "error";
   const ex = data as { event_time?: unknown; revenue?: unknown; currency?: unknown };
   const same = sameInstant(ex.event_time, e.event_time) && num(ex.revenue) === num(e.revenue) && str(ex.currency) === str(e.currency);
-  return same ? "duplicate" : "conflict";
+  if (!same) return "conflict";
+  if (e.meta_lead_id) {
+    const { data: held } = await svc.from("conversion_events").select("meta_lead_id")
+      .eq("client_id", clientId).eq("event_name", e.event_name).eq("dedup_key", e.dedup_key).maybeSingle();
+    const first = str((held as { meta_lead_id?: unknown } | null)?.meta_lead_id);
+    if (first && first !== e.meta_lead_id) return "conflict";
+  }
+  return "duplicate";
 }
 
 /** Consent withdrawn: delete the one stored event through the service-role-only database function. Returns how many rows went. */

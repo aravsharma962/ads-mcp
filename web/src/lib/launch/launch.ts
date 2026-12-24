@@ -2,17 +2,21 @@ import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ClientRow } from "@/lib/api";
 import { normAccount } from "@/lib/accounts";
+import { DEMO_BLOCKED, isDemo } from "@/lib/demo/guard";
 import { callTool } from "@/lib/hub";
+import { getLatestProfile } from "@/lib/profile/store";
 import { idInText } from "./id-in-text";
+import { HOUSING_REFUSED, clientTexts, housingCountries, looksLikeProperty } from "./property";
+import { CountryCode, Interest, MAX_INTERESTS, MAX_PLACES, Place, buildTargeting, placesProblem, reachOf } from "./targeting";
 
 export const NOT_ENABLED = "Creating campaigns in Meta is not enabled on this platform yet.";
 const GENERIC = "Meta did not accept this. Nothing was created. Check the details and try again.";
 
 /** Currencies where Meta's minor unit is 1/100. Others are refused until their offset is confirmed. */
-const CENTS = new Set(["INR", "USD", "EUR", "GBP", "AED", "AUD", "CAD", "SGD"]);
+export const CENTS = new Set(["INR", "USD", "EUR", "GBP", "AED", "AUD", "CAD", "SGD"]);
 export const launchEnabled = () => process.env.META_WRITES_ENABLED === "1";
 
-const Account = z.string().trim().min(1).max(64).transform((v, ctx) => {
+export const Account = z.string().trim().min(1).max(64).transform((v, ctx) => {
   const n = normAccount(v);
   if (!n) { ctx.addIssue({ code: "custom", message: "invalid account" }); return z.NEVER; }
   return n;
@@ -31,7 +35,7 @@ export function safeHttpsUrl(v: string): boolean {
   if (/^[\d.]+$/.test(h) || h.includes(":") || h.startsWith("[")) return false;
   return true;
 }
-const HttpsUrl = z.string().trim().max(2000).refine(safeHttpsUrl, { message: "must be a public https link" });
+export const HttpsUrl = z.string().trim().max(2000).refine(safeHttpsUrl, { message: "must be a public https link" });
 
 export const OBJECTIVES = ["OUTCOME_TRAFFIC", "OUTCOME_SALES", "OUTCOME_LEADS"] as const;
 type Objective = (typeof OBJECTIVES)[number];
@@ -39,7 +43,18 @@ type Objective = (typeof OBJECTIVES)[number];
 const EVENT: Record<Objective, string | null> = { OUTCOME_TRAFFIC: null, OUTCOME_SALES: "PURCHASE", OUTCOME_LEADS: "LEAD" };
 const Objective = z.enum(OBJECTIVES).default("OUTCOME_TRAFFIC");
 const PixelId = z.string().trim().regex(/^\d{5,30}$/, "pixel id must be numbers only").optional();
-const needsPixel = (v: { objective: Objective; pixel_id?: string }) => EVENT[v.objective] === null || !!v.pixel_id;
+/** Where people go after the ad. Form and WhatsApp exist only for Leads and need the Page instead of a pixel. */
+export const DESTINATIONS = ["website", "form", "whatsapp"] as const;
+export type Destination = (typeof DESTINATIONS)[number];
+const Destination = z.enum(DESTINATIONS).default("website");
+export const PageId = z.string().trim().regex(/^\d{5,30}$/, "the Page ID must be numbers only");
+/** Meta's button types that suit an instant form. The WhatsApp button is fixed. */
+export const FORM_CTAS = ["SIGN_UP", "LEARN_MORE", "GET_QUOTE"] as const;
+const needsPixel = (v: { objective: Objective; destination: Destination; pixel_id?: string }) => EVENT[v.objective] === null || v.destination !== "website" || !!v.pixel_id;
+const leadsOnly = (v: { objective: Objective; destination: Destination }) => v.destination === "website" || v.objective === "OUTCOME_LEADS";
+const leadsOnlyMsg = { message: "forms and WhatsApp work only with Leads", path: ["destination"] };
+/** Countries the ads will reach, sent when the ad may be about property. Only checked, never sent to Meta. */
+const Reach = z.array(CountryCode).min(1).max(40).optional();
 /** "Keep the average cost per result near this" (Meta: COST_CAP). In the account currency, not minor units. */
 const CostGoal = z.number().positive().max(1_000_000).optional();
 const goalNeedsEvent = (v: { objective: Objective; cost_goal?: number }) => v.cost_goal === undefined || EVENT[v.objective] !== null;
@@ -47,32 +62,55 @@ const goalMsg = { message: "a cost goal works only with Sales and Leads", path: 
 const pixelMsg = { message: "A pixel id is required for Sales and Leads", path: ["pixel_id"] };
 
 export const LaunchBody = z.discriminatedUnion("step", [
-  z.object({ step: z.literal("campaign"), account: Account, name: Name, daily_budget: z.number().positive().max(1_000_000), objective: Objective, pixel_id: PixelId, cost_goal: CostGoal }).refine(needsPixel, pixelMsg).refine(goalNeedsEvent, goalMsg)
+  z.object({ step: z.literal("campaign"), account: Account, name: Name, daily_budget: z.number().positive().max(1_000_000), objective: Objective, destination: Destination, pixel_id: PixelId, cost_goal: CostGoal, countries: Reach }).refine(leadsOnly, leadsOnlyMsg).refine(needsPixel, pixelMsg).refine(goalNeedsEvent, goalMsg)
     .refine((v) => v.cost_goal === undefined || v.cost_goal <= v.daily_budget, { message: "the daily budget must be at least the cost goal", path: ["cost_goal"] }),
   z.object({
-    step: z.literal("adset"), account: Account, campaign_id: z.string().regex(/^\d{5,30}$/), name: Name, objective: Objective, pixel_id: PixelId,
-    countries: z.array(z.string().regex(/^[A-Z]{2}$/)).min(1).max(20),
+    step: z.literal("adset"), account: Account, campaign_id: z.string().regex(/^\d{5,30}$/), name: Name, objective: Objective, destination: Destination, pixel_id: PixelId,
+    page_id: PageId.optional(),
+    countries: z.array(CountryCode).max(20).default([]), places: z.array(Place).max(MAX_PLACES).default([]), interests: z.array(Interest).max(MAX_INTERESTS).default([]),
+    similar_people: z.boolean().default(false),
     age_min: z.number().int().min(18).max(65), age_max: z.number().int().min(18).max(65),
     gender: z.enum(["all", "male", "female"]), cost_goal: CostGoal,
-  }).refine((v) => v.age_max >= v.age_min, { message: "age_max must be at least age_min", path: ["age_max"] }).refine(needsPixel, pixelMsg).refine(goalNeedsEvent, goalMsg),
+  }).refine((v) => v.age_max >= v.age_min, { message: "age_max must be at least age_min", path: ["age_max"] }).refine(leadsOnly, leadsOnlyMsg).refine(needsPixel, pixelMsg).refine(goalNeedsEvent, goalMsg)
+    .refine((v) => v.destination === "website" || !!v.page_id, { message: "the Page ID is needed for forms and WhatsApp", path: ["page_id"] })
+    .superRefine((v, ctx) => { const m = placesProblem(v.countries, v.places); if (m) ctx.addIssue({ code: "custom", message: m, path: ["places"] }); }),
   z.object({
     step: z.literal("ad"), account: Account, ad_set_id: z.string().regex(/^\d{5,30}$/), name: Name,
-    page_id: z.string().regex(/^\d{5,30}$/), image_url: HttpsUrl, link_url: HttpsUrl,
+    destination: Destination, lead_form_id: z.string().regex(/^\d{5,30}$/).optional(), countries: Reach,
+    page_id: z.string().regex(/^\d{5,30}$/), image_url: HttpsUrl, link_url: HttpsUrl.optional(),
     message: z.string().trim().min(1).max(500), headline: z.string().trim().min(1).max(100),
-    call_to_action_type: z.enum(CTAS),
+    call_to_action_type: z.enum(CTAS).optional(),
+  }).superRefine((v, ctx) => {
+    const bad = (message: string) => ctx.addIssue({ code: "custom", message });
+    if (v.destination === "website") {
+      if (!v.link_url) bad("the website link is needed");
+      if (!v.call_to_action_type) bad("choose a button");
+    } else if (v.link_url) bad("a website link does not apply to forms and WhatsApp");
+    if (v.destination === "form") {
+      if (!v.lead_form_id) bad("choose a form first");
+      if (!v.call_to_action_type || !(FORM_CTAS as readonly string[]).includes(v.call_to_action_type)) bad("that button does not work with a form");
+    } else if (v.lead_form_id) bad("a form applies only to form ads");
+    if (v.destination === "whatsapp" && v.call_to_action_type) bad("the WhatsApp button is fixed");
   }),
 ]);
+const DESTINATION_TYPE: Record<Destination, string> = { website: "WEBSITE", form: "ON_AD", whatsapp: "WHATSAPP" };
 export type LaunchInput = z.infer<typeof LaunchBody>;
 export type LaunchResult = { status: number; body: { ok: true; id: string; step: string; creative_id?: string } | { error: string } };
-const fail = (status: number, error: string): LaunchResult => ({ status, body: { error } });
+const fail = (status: number, error: string): { status: number; body: { error: string } } => ({ status, body: { error } });
+
+/** The request left us but no clear answer came back, so nobody knows whether Meta created anything. */
+const noAnswer = (m: string) => /unreachable|unavailable|unreadable|HTTP 5\d\d|error \(5\d\d\)|tool failed/i.test(m);
 
 /** Hub tool names and errors are not for customers; map them to plain messages. */
-function plainError(m: string): LaunchResult {
+export function plainError(m: string): { status: number; body: { error: string } } {
   if (/not enabled/i.test(m)) return fail(409, NOT_ENABLED);
   if (/budget cap is not configured/i.test(m)) return fail(409, "A budget cap is not set up on this platform yet, so campaigns cannot be created.");
   if (/bid_amount must be/i.test(m)) return fail(400, "That cost goal is above the platform's safety limit.");
   if (/daily_budget must be between/i.test(m)) return fail(400, "That daily budget is above the platform's safety limit.");
-  if (/unreachable|rejected the platform key|not configured/i.test(m)) return fail(503, "The campaign builder is not reachable right now. Wait a minute and try again.");
+  if (/rejected the platform key|not configured/i.test(m)) return fail(503, "The campaign builder is not reachable right now. Wait a minute and try again.");
+  if (noAnswer(m)) return fail(503, "The campaign builder did not answer in time, so this may or may not have been created. Look in Meta first. If it is not there, try again in a minute.");
+  if (/Page access token|manage the Page|pages_manage_ads/i.test(m)) return fail(409, "The connected Meta login must manage this Page and be allowed to manage its ads. Fix that in Meta, then try again.");
+  if (/lead\w*\s*(?:gen\w*|ads?)\s*terms|terms of service|leadgen_tos/i.test(m)) return fail(409, "Accept Meta's Lead Ads terms for this Page in Meta first, then try again.");
   return fail(502, GENERIC);
 }
 
@@ -88,12 +126,24 @@ export function extractId(data: unknown): string | null {
   return null;
 }
 
+/** Property ads that reach the US, Canada, the UK or Europe need a Meta category this app cannot set yet. */
+async function housingProblem(a: { ctx: { tenantId: string }; db: SupabaseClient }, client: ClientRow, i: LaunchInput): Promise<LaunchResult | null> {
+  const reach = i.step === "adset" ? reachOf(i.countries, i.places) : i.countries;
+  if (reach ? housingCountries(reach).length === 0 : i.step !== "ad") return null;
+  const own = i.step === "ad" ? [i.name, i.message, i.headline] : [i.name];
+  if (!looksLikeProperty([client.name, ...own]) && !looksLikeProperty(clientTexts("", await getLatestProfile(a.db, a.ctx.tenantId, client.id)))) return null;
+  return reach ? fail(409, HOUSING_REFUSED) : fail(400, "This looks like a property ad, so the app must know which countries it reaches. Reload the page and try again.");
+}
+
 export async function launch(a: { ctx: { tenantId: string }; db: SupabaseClient }, client: ClientRow, input: LaunchInput): Promise<LaunchResult> {
+  if (isDemo(client)) return fail(409, DEMO_BLOCKED);
   if (!launchEnabled()) return fail(409, NOT_ENABLED);
   const { data } = await a.db.from("client_accounts").select("external_id").eq("client_id", client.id);
   const mine = ((data ?? []) as { external_id: string }[]).map((r) => r.external_id);
   if (!mine.includes(input.account)) return fail(404, "That ad account is not connected to this client.");
 
+  const housing = await housingProblem(a, client, input);
+  if (housing) return housing;
   if (input.step === "ad") return launchAd(a, input);
   let tool: string;
   let args: Record<string, unknown>;
@@ -111,16 +161,14 @@ export async function launch(a: { ctx: { tenantId: string }; db: SupabaseClient 
     const event = EVENT[input.objective];
     args = {
       campaign_id: input.campaign_id, name: input.name, status: "PAUSED",
-      destination_type: "WEBSITE", billing_event: "IMPRESSIONS",
-      ...(event
+      destination_type: DESTINATION_TYPE[input.destination], billing_event: "IMPRESSIONS",
+      ...(input.destination !== "website"
+        ? { optimization_goal: input.destination === "form" ? "LEAD_GENERATION" : "CONVERSATIONS", promoted_object: { page_id: input.page_id } }
+        : event
         ? { optimization_goal: "OFFSITE_CONVERSIONS", promoted_object: { pixel_id: input.pixel_id, custom_event_type: event } }
         : { optimization_goal: "LINK_CLICKS" }),
       ...(input.cost_goal === undefined ? {} : { bid_amount: Math.round(input.cost_goal * 100) }),
-      targeting: {
-        geo_locations: { countries: input.countries }, age_min: input.age_min, age_max: input.age_max,
-        ...(input.gender === "all" ? {} : { genders: [input.gender === "male" ? 1 : 2] }),
-        targeting_automation: { advantage_audience: 0 },
-      },
+      targeting: buildTargeting(input),
     };
   }
   try {
@@ -129,7 +177,12 @@ export async function launch(a: { ctx: { tenantId: string }; db: SupabaseClient 
     if (!id) return fail(502, "Meta may have created it, but no id came back. Check Ads Manager before trying again.");
     return { status: 201, body: { ok: true, id, step: input.step } };
   } catch (e) {
-    return plainError(e instanceof Error ? e.message : String(e));
+    const p = plainError(e instanceof Error ? e.message : String(e));
+    // Meta refuses circles around cities that lie too close to each other.
+    if (p.status === 502 && input.step === "adset" && input.places.filter((x) => x.radius_km).length > 1) {
+      return fail(502, `${p.body.error} If two cities are close together, keep one and give it a bigger radius.`);
+    }
+    return p;
   }
 }
 
@@ -140,8 +193,11 @@ async function launchAd(a: { ctx: { tenantId: string } }, i: Extract<LaunchInput
     const c = await callTool(a.ctx.tenantId, "meta_build", {
       external_id: i.account, tool: "ads_create_ad_creative",
       arguments: {
-        name: i.name, page_id: i.page_id, image_url: i.image_url, link_url: i.link_url,
-        message: i.message, headline: i.headline, call_to_action_type: i.call_to_action_type,
+        name: i.name, page_id: i.page_id, image_url: i.image_url, message: i.message, headline: i.headline,
+        // Meta sets the link of form and WhatsApp ads itself; the builder refuses link_url there.
+        ...(i.destination === "website" ? { link_url: i.link_url, call_to_action_type: i.call_to_action_type }
+          : i.destination === "form" ? { destination: { type: "lead_form", lead_form_id: i.lead_form_id }, call_to_action_type: i.call_to_action_type }
+          : { destination: { type: "whatsapp" }, call_to_action_type: "WHATSAPP_MESSAGE" }),
       },
     });
     creativeId = extractId(c?.data);
@@ -154,8 +210,10 @@ async function launchAd(a: { ctx: { tenantId: string } }, i: Extract<LaunchInput
     if (!id) return fail(502, `The creative was made (ID ${creativeId}) but no ad id came back. Check Ads Manager before trying again.`);
     return { status: 201, body: { ok: true, id, step: "ad", creative_id: creativeId } };
   } catch (e) {
-    const p = plainError(e instanceof Error ? e.message : String(e));
-    if (creativeId && "error" in p.body) return fail(p.status, `${p.body.error} The creative was made (ID ${creativeId}); no ad was created.`);
-    return p;
+    const m = e instanceof Error ? e.message : String(e);
+    const p = plainError(m);
+    if (!creativeId) return p;
+    return noAnswer(m) ? fail(p.status, `${p.body.error} The creative was made (ID ${creativeId}).`)
+      : fail(p.status, `Meta did not accept the ad. The creative was made (ID ${creativeId}); no ad was created. Check the details and try again.`);
   }
 }

@@ -82,11 +82,12 @@ export async function runAutopilot(svc: SupabaseClient): Promise<AutopilotSummar
   const { data: rows } = await svc.from("autopilot_settings")
     .select("client_id, tenant_id, mode, max_pauses_per_run, max_pauses_per_day").in("mode", ["dry_run", "live"]);
   for (const s of (rows ?? []) as { client_id: string; tenant_id: string; mode: string; max_pauses_per_run: number; max_pauses_per_day: number }[]) {
-    const mode = asMode(s.mode);
+    let mode = asMode(s.mode);
     if (mode === "off") continue;
     try {
       const client = await getOwnedClient(svc, s.tenant_id, s.client_id);
       if (!client) continue;
+      if (client.is_demo && mode === "live") mode = "dry_run";   // a demo client is never live
       sum.clients++;
       const base = { tenantId: s.tenant_id, clientId: s.client_id, mode };
       const data = await loadActionsData({ ctx: { tenantId: s.tenant_id }, db: svc }, client);

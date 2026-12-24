@@ -24,7 +24,7 @@ export class OpenAiProvider implements AiProvider {
   async complete(input: CompletionInput): Promise<CompletionResult> {
     const model = process.env.AI_MODEL_OPENAI;
     if (!model || !process.env.OPENAI_API_KEY) throw new Error("OpenAI is not configured.");
-    const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY, timeout: 45_000, maxRetries: 1 });
+    const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY, timeout: input.long?.timeoutMs ?? 45_000, maxRetries: input.long ? 0 : 1 });
     const res = await client.chat.completions.create({
       model,
       messages: toOpenAI(input.system, input.messages),

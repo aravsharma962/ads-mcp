@@ -37,3 +37,22 @@ export type RevenueSettingsResponse = RevenueSettings & {
   secret: string | null;
   configured: boolean;
 };
+
+/** Sending lead results back to Meta. Fixed words only: nothing Meta says is stored or shown. */
+export type FeedbackReason =
+  | "no_lead_id" | "no_consent" | "too_old" | "already_sent" | "consent_withdrawn"
+  | "platform_off" | "not_on" | "no_account" | "wrong_dataset" | "no_permission" | "meta_busy" | "no_answer" | "rejected";
+export type FeedbackSettings = {
+  enabled: boolean; dataset_id: string | null; external_id: string | null;
+  no_consent_count?: number; already_sent_count?: number;
+};
+export type FeedbackCounts = { sent: number; waiting: number; failed: number; skipped: Partial<Record<FeedbackReason, number>>; last_problem: FeedbackReason | null };
+export type SendSummary = { enabled: boolean; sent: number; skipped: number; failed: number; left: number; problem: FeedbackReason | null };
+export type FeedbackResponse = {
+  /** false: migration 014 has not been run yet. */
+  available: boolean;
+  /** The platform switches. Off means nothing is sent, whatever the client setting says. */
+  platform_on: boolean;
+  enabled: boolean; dataset_id: string | null; external_id: string | null;
+  accounts: string[]; counts: FeedbackCounts; demo: boolean;
+};

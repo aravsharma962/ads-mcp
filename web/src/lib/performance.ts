@@ -23,6 +23,10 @@ export type PerfRow = {
   tracked_value: number;
   /** Meta's own lead count (hub field `leads`). */
   meta_leads: number;
+  /** What meta_leads counts: leads, or WhatsApp/Messenger chats started when the ad has no leads (lead generation clients only). */
+  lead_source?: "leads" | "chats" | null;
+  /** Chats that count as leads in this row. They never reach the website, so tracking cannot see them. */
+  chats?: number;
   signup_sessions: number;
   trial_sessions: number;
   demo_sessions: number;
@@ -40,7 +44,7 @@ export type PerfRow = {
   paid: number;
   rates: Rates;
 };
-export type PerfTotals = Omit<PerfRow, "id" | "name" | "campaign_id" | "adset_id" | "ad_id" | "thumbnail_url">;
+export type PerfTotals = Omit<PerfRow, "id" | "name" | "campaign_id" | "adset_id" | "ad_id" | "thumbnail_url" | "lead_source">;
 type Counts = Pick<PerfRow, "leads" | "signups" | "trials" | "demos" | "paid">;
 
 const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : 0);
@@ -72,7 +76,7 @@ type Base = Omit<PerfTotals, "rates" | "frequency" | keyof Counts>;
 /** Leads/signups: tracked sessions when the client has a site, else Meta's lead count (same pattern as roas_source). */
 function effectiveCounts(t: Base, tracking: boolean): Counts {
   return {
-    leads: tracking ? t.lead_sessions : t.meta_leads,
+    leads: tracking ? t.lead_sessions + (t.chats ?? 0) : t.meta_leads,
     signups: tracking ? t.signup_sessions : t.meta_leads,
     trials: tracking ? t.trial_sessions : 0,
     demos: tracking ? t.demo_sessions : 0,
@@ -103,6 +107,10 @@ function totalsToRates(t: Base, s: Source): Rates {
 }
 
 export function normalizeRow(raw: any, s: Source): PerfRow {
+  const isChat = raw?.lead_source === "chats";
+  // A chat is a result for a lead generation client only: it is not a signup.
+  const metaLeads = isChat && s.type !== "lead_gen" ? 0 : num(raw?.leads);
+  const chats = isChat && metaLeads > 0 && !(s.tracking && num(raw?.lead_sessions) > 0) ? metaLeads : 0;
   const base = {
     spend: num(raw?.spend),
     impressions: num(raw?.impressions),
@@ -115,7 +123,8 @@ export function normalizeRow(raw: any, s: Source): PerfRow {
     add_to_cart_sessions: num(raw?.add_to_cart_sessions),
     conversion_sessions: num(raw?.conversion_sessions),
     tracked_value: num(raw?.tracked_value),
-    meta_leads: num(raw?.leads),
+    meta_leads: metaLeads,
+    chats,
     signup_sessions: num(raw?.signup_sessions),
     trial_sessions: num(raw?.trial_sessions),
     demo_sessions: num(raw?.demo_sessions),
@@ -132,6 +141,7 @@ export function normalizeRow(raw: any, s: Source): PerfRow {
     ad_id: str(raw?.ad_id),
     thumbnail_url: safeUrl(raw?.thumbnail_url),
     ...base,
+    lead_source: chats > 0 ? "chats" : metaLeads > 0 && !isChat ? "leads" : null,
     frequency: frequency > 0 ? frequency : null,
     ...effectiveCounts(base, s.tracking),
     rates: totalsToRates(base, s),
@@ -142,9 +152,9 @@ export function sumRows(rows: PerfRow[], s: Source): PerfTotals {
   const t = {
     spend: 0, impressions: 0, link_clicks: 0, landing_page_views: 0, add_to_cart: 0, purchases: 0,
     purchase_value: 0, sessions: 0, add_to_cart_sessions: 0, conversion_sessions: 0, tracked_value: 0,
-    meta_leads: 0, signup_sessions: 0, trial_sessions: 0, demo_sessions: 0, lead_sessions: 0, paid_events: 0, reach: 0,
+    meta_leads: 0, chats: 0, signup_sessions: 0, trial_sessions: 0, demo_sessions: 0, lead_sessions: 0, paid_events: 0, reach: 0,
   };
-  for (const r of rows) for (const k of Object.keys(t) as (keyof typeof t)[]) t[k] += r[k];
+  for (const r of rows) for (const k of Object.keys(t) as (keyof typeof t)[]) t[k] += r[k] ?? 0;
   const frequency = t.reach > 0 && t.impressions > 0 ? t.impressions / t.reach : null;
   return { ...t, frequency, ...effectiveCounts(t, s.tracking), rates: totalsToRates(t, s) };
 }

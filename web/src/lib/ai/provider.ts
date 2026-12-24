@@ -7,7 +7,11 @@ export type ChatMessage =
 
 export type ToolDef = { name: string; description: string; inputSchema: Record<string, unknown> };
 
-export type CompletionInput = { system: string; messages: ChatMessage[]; tools: ToolDef[] };
+export type CompletionInput = {
+  system: string; messages: ChatMessage[]; tools: ToolDef[];
+  /** For one long answer: more room and time than a chat reply, and no automatic second try. */
+  long?: { maxTokens: number; timeoutMs: number };
+};
 export type CompletionResult = { text: string; toolCalls: ToolCall[]; tokensIn: number; tokensOut: number };
 
 export interface AiProvider {

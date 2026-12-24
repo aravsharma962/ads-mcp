@@ -2,8 +2,11 @@ import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ClientRow } from "@/lib/api";
 import { normAccount } from "@/lib/accounts";
+import { DEMO_BLOCKED, isDemo } from "@/lib/demo/guard";
 import { callTool } from "@/lib/hub";
+import { getLatestProfile } from "@/lib/profile/store";
 import { idInText } from "./id-in-text";
+import { clientTexts, housingCountries, looksLikeProperty } from "./property";
 
 export const AUDIENCE_NOT_ENABLED = "Creating audiences in Meta is not enabled on this platform yet.";
 const GENERIC = "Meta did not accept this. Nothing was created. Check the details and try again.";
@@ -35,7 +38,7 @@ const fail = (status: number, error: string): AudienceResult => ({ status, body:
 
 function plainError(m: string): AudienceResult {
   if (/not enabled/i.test(m)) return fail(409, AUDIENCE_NOT_ENABLED);
-  if (/unreachable|rejected the platform key|not configured/i.test(m)) return fail(503, "The campaign builder is not reachable right now. Wait a minute and try again.");
+  if (/unreachable|unavailable|rejected the platform key|not configured/i.test(m)) return fail(503, "The campaign builder is not reachable right now. Wait a minute and try again.");
   return fail(502, GENERIC);
 }
 
@@ -66,10 +69,16 @@ export function pixelRule(pixelId: string, event: string, days: number): string 
 }
 
 export async function createAudience(a: { ctx: { tenantId: string }; db: SupabaseClient }, client: ClientRow, input: AudienceInput): Promise<AudienceResult> {
+  if (isDemo(client)) return fail(409, DEMO_BLOCKED);
   if (!audiencesEnabled()) return fail(409, AUDIENCE_NOT_ENABLED);
   const { data } = await a.db.from("client_accounts").select("external_id").eq("client_id", client.id);
   const mine = ((data ?? []) as { external_id: string }[]).map((r) => r.external_id);
   if (!mine.includes(input.account)) return fail(404, "That ad account is not connected to this client.");
+
+  if (input.kind === "lookalike" && housingCountries([input.country]).length > 0
+    && looksLikeProperty([input.name, ...clientTexts(client.name, await getLatestProfile(a.db, a.ctx.tenantId, client.id))])) {
+    return fail(409, "This looks like a property business. In the US, Canada, the UK and Europe, property ads need Meta's Housing category, which does not allow lookalike audiences and which this app does not support yet.");
+  }
 
   const call = input.kind === "pixel"
     ? { tool: "ads_create_custom_audience", args: {

@@ -34,11 +34,13 @@ export function timestampOk(ts: string | null | undefined, nowMs: number): boole
   return Math.abs(nowMs / 1000 - Number(ts)) <= MAX_SKEW_SECONDS;
 }
 
-const ALLOWED = ["dedup_key", "lead_ref", "campaign_id", "adset_id", "ad_id", "event_name", "event_time", "revenue", "currency", "consent"] as const;
+const ALLOWED = ["dedup_key", "lead_ref", "campaign_id", "adset_id", "ad_id", "event_name", "event_time", "revenue", "currency", "consent", "meta_lead_id"] as const;
 const KEY_RE = /^[A-Za-z0-9_.:-]{1,200}$/;
 const ID_RE = /^[A-Za-z0-9_-]{1,100}$/;
 const TIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
 const DAY = 86_400_000;
+/** Meta's own id for one instant form entry: 15 to 17 digits, sent as text (a JSON number this long loses digits). */
+export const META_LEAD_ID_RE = /^[1-9]\d{14,16}$/;
 
 /** A reference that is only digits (and separators) with phone-number length is refused: ids must be opaque. */
 const looksLikePhone = (s: string) => {
@@ -68,6 +70,7 @@ function schemaFor(nowMs: number) {
     revenue: z.number().min(0).max(1e9).nullish(),
     currency: z.string().regex(/^[A-Za-z]{3}$/).transform((s) => s.toUpperCase()).nullish(),
     consent: z.boolean(),
+    meta_lead_id: z.string().regex(META_LEAD_ID_RE).nullish(),
   }).superRefine((v, ctx) => {
     if (v.revenue != null && !v.currency) ctx.addIssue({ code: "custom", path: ["currency"], message: "currency is required with revenue" });
     if (v.revenue != null && v.event_name !== "sale") ctx.addIssue({ code: "custom", path: ["revenue"], message: "revenue is only accepted on a sale" });
@@ -77,6 +80,7 @@ function schemaFor(nowMs: number) {
 export type ParsedEvent = {
   dedup_key: string; lead_ref: string | null; campaign_id: string | null; adset_id: string | null; ad_id: string | null;
   event_name: EventName; event_time: string; revenue: number | null; currency: string | null; consent: boolean;
+  meta_lead_id: string | null;
 };
 export type ParseResult = { ok: true; event: ParsedEvent } | { ok: false; fields: string[] };
 
@@ -98,6 +102,7 @@ export function parseEvent(body: unknown, nowMs: number): ParseResult {
     event: {
       dedup_key: v.dedup_key, lead_ref: v.lead_ref ?? null, campaign_id: v.campaign_id ?? null, adset_id: v.adset_id ?? null, ad_id: v.ad_id ?? null,
       event_name: v.event_name, event_time: v.event_time, revenue: v.revenue ?? null, currency: v.currency ?? null, consent: v.consent,
+      meta_lead_id: v.meta_lead_id ?? null,
     },
   };
 }

@@ -201,3 +201,12 @@ describe("execute", () => {
     expect(await executeDecision(A(), { id: "other" } as any, { id: s.decision.id, now: NOW })).toMatchObject({ ok: false, status: 404 });
   });
 });
+
+it("says which database update is missing when the approvals table is not there", async () => {
+  const gone = { code: "42P01", message: 'relation "public.decisions" does not exist' };
+  // As the real PostgREST answers: a read names the missing table, a write is a 404 with an empty body.
+  const make = (error: any): any => { const q: any = new Proxy({}, { get: (_t, k) => (k === "then" ? (ok: any) => ok({ data: null, error }) : k === "insert" ? () => make({}) : () => q) }); return q; };
+  const b = mk();
+  const r = await createDecision({ from: () => make(gone) } as any, { tenantId: T, clientId: C, userId: U, payload: b.payload, hash: b.hash, now: NOW });
+  expect(r).toMatchObject({ ok: false, status: 409, error: expect.stringContaining("008_decisions.sql") });
+});

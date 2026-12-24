@@ -1,5 +1,5 @@
-/** Approvals contract (shared by store, routes and UI). Money is never stored here; changes are pause / raise budget by a percent. */
-export const PROPOSAL_KINDS = ["pause", "scale"] as const;
+/** Approvals contract (shared by store, routes and UI). Money is never stored here; changes are pause / raise or lower a budget by a percent. */
+export const PROPOSAL_KINDS = ["pause", "scale", "reduce"] as const;
 export type ProposalKind = (typeof PROPOSAL_KINDS)[number];
 
 export const DECISION_STATUSES = ["pending", "approved", "executing", "executed", "rejected", "expired", "failed", "blocked"] as const;
@@ -18,10 +18,10 @@ export type ProposalPayload = {
   kind: ProposalKind;
   ad_id: string;
   ad_name: string;
-  verdict: "pause" | "scale";
+  verdict: "pause" | "scale" | "refresh_creative";
   confidence: "low" | "medium" | "high";
   reasons: string[];
-  /** Only for kind = "scale": the budget raise in percent (fixed at the platform maximum, never from the browser). */
+  /** Only for scale and reduce: the budget raise or cut in percent (fixed by the platform, never from the browser). */
   percent?: number;
   window_days: number;
   data_timestamp: string;   // ISO time the metrics were computed
@@ -44,10 +44,23 @@ export type DecisionRow = {
   rejected_at: string | null;
   reject_reason: string | null;
   executed_at: string | null;
+  /** When the change was started. Null until then, or when migration 017 has not been run. */
+  executing_at?: string | null;
   result: Record<string, unknown> | null;
   error: string | null;
   policy_version: string;
 };
 
-export type DecisionsResponse = { decisions: DecisionRow[]; now: string; writes_enabled: boolean };
+export type DecisionsResponse = { decisions: DecisionRow[]; now: string; writes_enabled: boolean; /** True for the demo client: changes are simulated. */ demo?: boolean };
 export type DecisionResponse = { decision: DecisionRow; note?: string };
+
+/** A change that is still running after this long has crashed. It is never tried again by itself. */
+export const STUCK_AFTER_MS = 15 * 60_000;
+/**
+ * True when a person has to look in Meta to find out what happened. A change can only start before it expires, so without a
+ * recorded start time the expiry time is the safe one to count from.
+ */
+export function needsMetaCheck(d: Pick<DecisionRow, "status" | "executing_at" | "expires_at">, now: string | Date): boolean {
+  if (d.status !== "executing") return false;
+  return new Date(now).getTime() - Date.parse(d.executing_at ?? d.expires_at) >= STUCK_AFTER_MS;
+}

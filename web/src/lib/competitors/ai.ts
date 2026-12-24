@@ -1,4 +1,4 @@
-import type { AiProvider } from "@/lib/ai/provider";
+import type { AiProvider, CompletionInput } from "@/lib/ai/provider";
 
 /** True when the chosen AI provider has its model and key set. Never throws, never reveals which part is missing. */
 export function aiConfigured(env: Record<string, string | undefined> = process.env): boolean {
@@ -18,9 +18,9 @@ export function extractJson(text: string): unknown | undefined {
 export type JsonRun = { json: unknown | undefined; tokensIn: number; tokensOut: number; provider: string };
 
 /** One tool-less completion. Provider errors are turned into a plain Error so no provider detail leaks. */
-export async function runJson(provider: AiProvider, system: string, user: string): Promise<JsonRun> {
+export async function runJson(provider: AiProvider, system: string, user: string, long?: CompletionInput["long"]): Promise<JsonRun> {
   try {
-    const r = await provider.complete({ system, messages: [{ role: "user", content: user }], tools: [] });
+    const r = await provider.complete({ system, messages: [{ role: "user", content: user }], tools: [], ...(long ? { long } : {}) });
     return { json: extractJson(r.text), tokensIn: r.tokensIn, tokensOut: r.tokensOut, provider: provider.name };
   } catch {
     throw new Error("The AI service could not answer right now.");

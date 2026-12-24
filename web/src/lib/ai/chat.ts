@@ -1,6 +1,9 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createServiceClient } from "@/lib/supabase/service";
+import { demoInsights } from "@/lib/demo/data";
+import { isDemo, rememberDemo } from "@/lib/demo/guard";
+import type { ClientRow } from "@/lib/api";
 import { callTool, HubError } from "@/lib/hub";
 import { assertWithinCap, CapReachedError, recordUsage } from "@/lib/usage";
 import { loadTargets } from "@/lib/targets";
@@ -68,7 +71,7 @@ function systemPrompt(client: { name: string; currency: string; timezone: string
 const wrap = (name: string, body: string) =>
   `<tool_result name="${name}" untrusted="true">\n${body.replace(/<\/tool_result/gi, "<\\/tool_result").slice(0, MAX_TOOL_CHARS)}\n</tool_result>`;
 
-async function executeTool(tenantId: string, clientId: string, accounts: string[], call: ToolCall): Promise<string> {
+async function executeTool(tenantId: string, clientId: string, accounts: string[], call: ToolCall, demo: { db: SupabaseClient; client: ClientRow } | null): Promise<string> {
   if (!TOOLS.some((t) => t.name === call.name)) return wrap(call.name, "Error: this tool is not available.");
   const a = (call.arguments && typeof call.arguments === "object" ? call.arguments : {}) as Record<string, unknown>;
   const range = validateRange(typeof a.date_from === "string" ? a.date_from : null, typeof a.date_to === "string" ? a.date_to : null);
@@ -76,6 +79,7 @@ async function executeTool(tenantId: string, clientId: string, accounts: string[
   const defaultLevel: Level = call.name === "ads_performance" ? "ad" : "campaign";
   const level = LEVELS.includes(a.level as Level) ? (a.level as Level) : defaultLevel;
   try {
+    if (demo) return wrap(call.name, JSON.stringify(await demoInsights(demo.db, demo.client, range, level)));
     if (call.name === "ads_performance") {
       const res = await callTool(tenantId, "ads_performance", { client_id: clientId, date_from: range.from, date_to: range.to, level });
       return wrap(call.name, JSON.stringify(res));
@@ -110,11 +114,14 @@ export async function* runChat(input: {
     .eq("id", conversationId).eq("tenant_id", tenantId).eq("client_id", clientId).eq("user_id", userId)
     .maybeSingle();
   const { data: client } = await db
-    .from("clients").select("name, currency, timezone, business_type").eq("id", clientId).eq("tenant_id", tenantId).maybeSingle();
+    .from("clients").select("*").eq("id", clientId).eq("tenant_id", tenantId).maybeSingle();
   if (!conv || !client) {
     yield { type: "error", message: "Conversation not found." };
     return;
   }
+
+  const demo = isDemo(client as ClientRow) ? { db, client: client as ClientRow } : null;
+  rememberDemo(client as ClientRow);
 
   try {
     await assertWithinCap(tenantId, { db });
@@ -127,7 +134,8 @@ export async function* runChat(input: {
   const targets = await loadTargets(db, clientId, businessType);
   const { data: accRows } = await db.from("client_accounts").select("external_id").eq("client_id", clientId);
   const accounts = ((accRows ?? []) as { external_id: string }[]).map((r) => r.external_id);
-  const system = systemPrompt(client as { name: string; currency: string; timezone: string; business_type?: unknown }, targets, accounts.length);
+  const system = systemPrompt(client as { name: string; currency: string; timezone: string; business_type?: unknown }, targets, accounts.length)
+    + (demo ? "\nThis is the demo client: all its numbers are made up for practice. Say so when you give numbers." : "");
 
   const { data: hist } = await db.from("messages").select("role, content").eq("conversation_id", conversationId).order("id", { ascending: false }).limit(HISTORY_LIMIT);
   const messages: ChatMessage[] = ((hist ?? []) as { role: string; content: { text?: string } }[])
@@ -160,7 +168,7 @@ export async function* runChat(input: {
     for (const call of res.toolCalls) {
       toolsUsed.push(call.name);
       yield { type: "tool_use", name: call.name };
-      const content = await executeTool(tenantId, clientId, accounts, call);
+      const content = await executeTool(tenantId, clientId, accounts, call, demo);
       messages.push({ role: "tool", toolCallId: call.id, name: call.name, content });
     }
     if (round === MAX_ROUNDS) {

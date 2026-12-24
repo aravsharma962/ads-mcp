@@ -8,8 +8,10 @@ export type TodayAd = {
   /** One plain sentence or more: why this is suggested, or why the ad is left alone. */
   why: string[];
   target: TargetCheck | null;
+  /** True when the results are WhatsApp or Messenger chats, not leads. */
+  chats?: boolean;
   /** Set while a proposal for this ad is open in Approvals. */
-  decision: { status: DecisionStatus } | null;
+  decision: { status: DecisionStatus; /** Stuck: a person must look in Meta. */ check_meta?: boolean } | null;
 };
 export type TodayResponse = {
   currency: string; result_label: string; window: { from: string; to: string };
@@ -22,4 +24,6 @@ export type TodayResponse = {
   /** Ads left out because they did not spend in this period. */
   idle_ads: number;
   ad_account: boolean; writes_enabled: boolean;
+  /** True for the demo client: changes are simulated. */
+  demo?: boolean;
 };

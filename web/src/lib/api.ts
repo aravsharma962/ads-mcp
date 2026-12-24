@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { normalizeBusinessType, type BusinessType } from "@/lib/metrics";
+import { rememberDemo } from "@/lib/demo/guard";
 import { NoTenantError, resolveTenantContext, type TenantContext } from "@/lib/tenant";
 
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -35,6 +36,9 @@ export type ClientRow = {
   roas_source: string;
   business_type: BusinessType;
   action_rules?: unknown;
+  /** Made-up data, never connected to Meta. Absent until migration 017 has been run. */
+  is_demo?: boolean;
+  created_at?: string;
 };
 
 /** Tenant-scoped client lookup. A foreign or unknown id is indistinguishable: null. */
@@ -42,6 +46,7 @@ export async function getOwnedClient(db: SupabaseClient, tenantId: string, clien
   if (!UUID_RE.test(clientId)) return null;
   const { data } = await db.from("clients").select("*").eq("id", clientId).eq("tenant_id", tenantId).maybeSingle();
   if (!data) return null;
+  rememberDemo(data as ClientRow);
   // The type is read from this tenant-checked row only; a missing or unknown value means e-commerce.
   return { ...(data as ClientRow), business_type: normalizeBusinessType((data as { business_type?: unknown }).business_type) };
 }

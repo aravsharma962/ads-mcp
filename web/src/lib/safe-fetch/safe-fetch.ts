@@ -97,11 +97,11 @@ export function validatePublicUrl(raw: string, allowAnyPort = false): URL {
   return u;
 }
 
-function once(u: URL, o: Required<Pick<SafeFetchOptions, "maxBytes" | "timeoutMs">> & SafeFetchOptions): Promise<{ status: number; headers: http.IncomingHttpHeaders; text: string }> {
+/** DNS lookup that refuses private addresses. Runs at connect time on the address that will really be used. */
+export function guardedLookup(o: Pick<SafeFetchOptions, "_lookup" | "_isAllowedIp">): typeof dnsLookup {
   const allowed = o._isAllowedIp ?? ((ip: string) => !isBlockedIp(ip));
   const base = o._lookup ?? dnsLookup;
-  // Runs at connect time on the address that will really be used.
-  const lookup = ((hostname: string, options: unknown, cb: (...a: unknown[]) => void) => {
+  return ((hostname: string, options: unknown, cb: (...a: unknown[]) => void) => {
     (base as (h: string, o: unknown, c: (...a: unknown[]) => void) => void)(hostname, { ...(options as object), all: true }, (err: unknown, addrs: unknown) => {
       if (err) return cb(err);
       const list = addrs as { address: string; family: number }[];
@@ -110,16 +110,23 @@ function once(u: URL, o: Required<Pick<SafeFetchOptions, "maxBytes" | "timeoutMs
       return cb(null, list[0].address, list[0].family);
     });
   }) as unknown as typeof dnsLookup;
+}
 
+type Kind = { types: RegExp; accept: string; badType: string };
+const TEXT: Kind = { types: ALLOWED_TYPES, accept: "text/html,text/plain,text/csv,application/json;q=0.8", badType: "That address is not a web page or text file." };
+const IMAGE: Kind = { types: /^image\/(png|jpeg|webp)\b/i, accept: "image/png,image/jpeg,image/webp", badType: "That address is not a PNG, JPEG or WebP image." };
+
+function once(u: URL, o: Required<Pick<SafeFetchOptions, "maxBytes" | "timeoutMs">> & SafeFetchOptions, kind: Kind): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: Buffer }> {
+  const lookup = guardedLookup(o);
   return new Promise((resolve, reject) => {
     const mod = u.protocol === "https:" ? https : http;
     let settled = false;
     const done = (fn: () => void) => { if (!settled) { settled = true; clearTimeout(timer); fn(); } };
-    const req = mod.request(u, { method: "GET", lookup, headers: { "user-agent": "AdsPlatformBot/1.0", accept: "text/html,text/plain,text/csv,application/json;q=0.8" } }, (res) => {
+    const req = mod.request(u, { method: "GET", lookup, headers: { "user-agent": "AdsPlatformBot/1.0", accept: kind.accept } }, (res) => {
       const status = res.statusCode ?? 0;
-      if (status >= 300 && status < 400) { res.resume(); return done(() => resolve({ status, headers: res.headers, text: "" })); }
+      if (status >= 300 && status < 400) { res.resume(); return done(() => resolve({ status, headers: res.headers, body: Buffer.alloc(0) })); }
       const ct = String(res.headers["content-type"] ?? "");
-      if (!ALLOWED_TYPES.test(ct)) { res.resume(); req.destroy(); return done(() => reject(new SafeFetchError("bad_type", "That address is not a web page or text file."))); }
+      if (!kind.types.test(ct)) { res.resume(); req.destroy(); return done(() => reject(new SafeFetchError("bad_type", kind.badType))); }
       const chunks: Buffer[] = [];
       let size = 0;
       res.on("data", (c: Buffer) => {
@@ -127,7 +134,7 @@ function once(u: URL, o: Required<Pick<SafeFetchOptions, "maxBytes" | "timeoutMs
         if (size > o.maxBytes) { req.destroy(); done(() => reject(new SafeFetchError("too_large", "That page is too large."))); return; }
         chunks.push(c);
       });
-      res.on("end", () => done(() => resolve({ status, headers: res.headers, text: Buffer.concat(chunks).toString("utf8") })));
+      res.on("end", () => done(() => resolve({ status, headers: res.headers, body: Buffer.concat(chunks) })));
       res.on("error", () => done(() => reject(new SafeFetchError("failed", "Could not read that address."))));
     });
     const timer = setTimeout(() => { req.destroy(); done(() => reject(new SafeFetchError("timeout", "That address took too long to answer."))); }, o.timeoutMs);
@@ -137,10 +144,20 @@ function once(u: URL, o: Required<Pick<SafeFetchOptions, "maxBytes" | "timeoutMs
 }
 
 export async function safeFetchText(raw: string, opts: SafeFetchOptions = {}): Promise<SafeFetchResult> {
+  const { body, ...rest } = await follow(raw, opts, TEXT);
+  return { ...rest, text: body.toString("utf8") };
+}
+
+/** Downloads a PNG, JPEG or WebP. The declared type is not proof: the caller must still check the bytes. */
+export async function safeFetchImage(raw: string, opts: SafeFetchOptions = {}): Promise<Buffer> {
+  return (await follow(raw, opts, IMAGE)).body;
+}
+
+async function follow(raw: string, opts: SafeFetchOptions, kind: Kind): Promise<Omit<SafeFetchResult, "text"> & { body: Buffer }> {
   const o = { maxBytes: 1_000_000, timeoutMs: 8000, maxRedirects: 3, ...opts };
   let url = validatePublicUrl(raw, !!opts._allowPlainPorts);
   for (let hop = 0; hop <= o.maxRedirects; hop++) {
-    const r = await once(url, o);
+    const r = await once(url, o, kind);
     if (r.status >= 300 && r.status < 400) {
       const loc = r.headers.location;
       if (!loc) throw new SafeFetchError("failed", "Could not read that address.");
@@ -150,7 +167,7 @@ export async function safeFetchText(raw: string, opts: SafeFetchOptions = {}): P
       continue;
     }
     if (r.status < 200 || r.status >= 300) throw new SafeFetchError("failed", `That address answered with status ${r.status}.`);
-    return { url: url.toString(), status: r.status, contentType: String(r.headers["content-type"] ?? ""), text: r.text };
+    return { url: url.toString(), status: r.status, contentType: String(r.headers["content-type"] ?? ""), body: r.body };
   }
   throw new SafeFetchError("too_many_redirects", "That address redirects too many times.");
 }

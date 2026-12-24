@@ -11,7 +11,7 @@ function must(r: Res): unknown[] {
  * Setup checklist from real rows only. Needs a service-role client (the memberships roster is not visible
  * to a member's own session); tenantId and clientId come from the verified session and the tenant-checked client.
  */
-export async function buildChecklist(svc: SupabaseClient, tenantId: string, clientId: string): Promise<Checklist> {
+export async function buildChecklist(svc: SupabaseClient, tenantId: string, clientId: string, opts: { demo?: boolean } = {}): Promise<Checklist> {
   const [accounts, sites, targets, profiles, members] = await Promise.all([
     svc.from("client_accounts").select("external_id").eq("client_id", clientId).limit(1),
     svc.from("sites").select("id").eq("client_id", clientId).limit(1),
@@ -20,7 +20,7 @@ export async function buildChecklist(svc: SupabaseClient, tenantId: string, clie
     svc.from("memberships").select("user_id").eq("tenant_id", tenantId).limit(2),
   ]);
   const has = {
-    ad_account: must(accounts as Res).length > 0,
+    ad_account: opts.demo === true || must(accounts as Res).length > 0,
     tracking: must(sites as Res).length > 0,
     targets: must(targets as Res).length > 0,
     profile: must(profiles as Res).length > 0,

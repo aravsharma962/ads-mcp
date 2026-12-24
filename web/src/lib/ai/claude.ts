@@ -26,10 +26,10 @@ export class ClaudeProvider implements AiProvider {
   async complete(input: CompletionInput): Promise<CompletionResult> {
     const model = process.env.AI_MODEL_CLAUDE;
     if (!model || !process.env.ANTHROPIC_API_KEY) throw new Error("Claude is not configured.");
-    const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, timeout: 45_000, maxRetries: 1 });
+    const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, timeout: input.long?.timeoutMs ?? 45_000, maxRetries: input.long ? 0 : 1 });
     const res = await client.messages.create({
       model,
-      max_tokens: 2048,
+      max_tokens: input.long?.maxTokens ?? 2048,
       system: input.system,
       messages: toAnthropic(input.messages),
       tools: input.tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.inputSchema as Anthropic.Tool.InputSchema })),

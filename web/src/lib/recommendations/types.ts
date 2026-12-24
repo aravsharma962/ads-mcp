@@ -28,4 +28,4 @@ export type RecommendationsResponse = {
 };
 
 /** Ads someone recently changed: ad id -> what and when. */
-export type TouchedMap = Map<string, { action: "pause" | "resume" | "scale"; at: number }>;
+export type TouchedMap = Map<string, { action: "pause" | "resume" | "scale" | "reduce"; at: number }>;

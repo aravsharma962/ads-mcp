@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { json, type ClientRow } from "@/lib/api";
+import { demoInsights } from "@/lib/demo/data";
+import { isDemo } from "@/lib/demo/guard";
 import { HubError, callTool } from "@/lib/hub";
 import { normalizeRow, normalizeUnattributed, sumRows, type Level, type PerfRow, type PerfTotals } from "@/lib/performance";
 import { loadTargets } from "@/lib/targets";
@@ -18,6 +20,13 @@ export type Performance = {
 
 /** Loads and normalizes performance for one client. Throws on hub failure (see hubFailure). */
 export async function fetchPerformance(a: A, client: ClientRow, range: Window, level: Level): Promise<Performance> {
+  if (isDemo(client)) {
+    // Made-up numbers instead of the hub. Website tracking is never mixed in, so the parts always add up.
+    const src = { tracking: false, roasSource: "meta", type: client.business_type };
+    const demo = await demoInsights(a.db, client, range, level);
+    const rows = demo.rows.map((r) => normalizeRow(r, src));
+    return { currency: demo.currency, tracking: false, accounts: 1, business_type: client.business_type, rows, totals: sumRows(rows, src), unattributed: null };
+  }
   const { data: accRows } = await a.db.from("client_accounts").select("external_id").eq("client_id", client.id);
   const accounts = ((accRows ?? []) as { external_id: string }[]).map((r) => r.external_id);
   const { data: site } = await a.db.from("sites").select("id").eq("client_id", client.id).maybeSingle();

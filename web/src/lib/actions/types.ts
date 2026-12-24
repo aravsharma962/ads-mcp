@@ -37,6 +37,8 @@ export type AdAction = {
   reasons: string[];                     // plain English, with the real numbers
   signals: { frequency: boolean; ctr_drop: boolean; cost_rise: boolean };
   recent: PeriodStats; previous: PeriodStats;
+  /** True when the results are WhatsApp or Messenger chats, not leads. */
+  chats?: boolean;
   /** Where the ad stands against the client's cost target. Absent when no usable target is set. */
   target?: TargetCheck;
   /** "target": judged on cost against the target. "trend": judged on warning signs. Autopilot live mode acts on "trend" only. */
@@ -52,6 +54,7 @@ export type ActionsResponse = {
   winners: AdAction[];                   // "Copy winners" candidates, best first
   counts: Record<Verdict, number>;
   ad_account?: boolean;                  // false when the client has no ad account connected (empty lists, not an error)
+  held?: string[];                       // ads Today says to leave alone right now (just changed, or not worth a step)
 };
 
 export type ReportResponse = {
@@ -63,7 +66,15 @@ export type ReportResponse = {
   next_actions: string[];
   whatsapp_text: string;                 // plain text the agency can copy into WhatsApp
   ad_account?: boolean;                  // false when the client has no ad account connected
+  /** The answer to "did we hit the target", and the target itself in words (null when none is set). */
+  outcome?: ReportOutcome; headline?: string; goal?: string | null;
+  changes?: string[];                    // what was changed from this app in the period, in plain words
+  branding?: ReportBranding | null;      // null until the agency sets it up
 };
+export const REPORT_OUTCOMES = ["hit", "missed", "no_results", "no_target", "no_data"] as const;
+export type ReportOutcome = (typeof REPORT_OUTCOMES)[number];
+/** Agency look of a report. `logo` is a data: image, already checked. */
+export type ReportBranding = { name: string | null; accent: string; logo: string | null; contact: string | null };
 
 export type PageStat = {
   url: string; sessions: number; exits: number; exit_rate: number | null;
@@ -90,7 +101,7 @@ export type LeadsResponse = {
 };
 
 /** Phase 2A: approve-and-apply (writes to Meta). */
-export const APPLY_ACTIONS = ["pause", "scale", "resume"] as const;
+export const APPLY_ACTIONS = ["pause", "scale", "resume", "reduce"] as const;
 export type ApplyAction = (typeof APPLY_ACTIONS)[number];
 export type ApplyRequest = { ad_id: string; action: ApplyAction };
 export type ApplyResponse = {
@@ -103,4 +114,4 @@ export type ActionLogRow = {
   action: ApplyAction; level: "ad" | "adset" | "campaign"; object_id: string;
   before: Record<string, unknown>; after: Record<string, unknown>; status: "ok" | "error" | "unknown" | "pending"; error: string | null;
 };
-export type ApplyLogResponse = { log: ActionLogRow[]; writes_enabled: boolean };
+export type ApplyLogResponse = { log: ActionLogRow[]; writes_enabled: boolean; /** True for the demo client: changes are simulated. */ demo?: boolean };

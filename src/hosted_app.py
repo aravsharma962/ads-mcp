@@ -17,7 +17,9 @@ import contextvars
 
 import byads
 import capi
+import google_ads
 import health
+import leads
 from ads_api import MetaError, get_meta_campaigns, get_meta_insights, lower_budget, raise_budget, set_object_status
 from performance import DENIED, performance_for_client
 from store import get_store
@@ -68,7 +70,7 @@ def list_my_accounts() -> list[dict] | dict:
     """Aapke jode hue ad accounts ki list (platform aur account ID). Pehle isse dekho, phir baaki tools chalao."""
     tenant = current_tenant()
     store = get_store()
-    accounts = store.list_connections(tenant.id)
+    accounts = [a for a in store.list_connections(tenant.id) if a["platform"] == "meta"]    # the other tools here are Meta only
     store.log_audit(tenant.id, tenant.key_label, "list_my_accounts", {}, "ok")
     return accounts or {"message": "No ad account is connected yet."}
 
@@ -204,13 +206,13 @@ def meta_build(external_id: str, tool: str, arguments: dict | None = None) -> di
     ads_create_ad, ads_create_ad_creative, ads_upload_ad_image, ads_create_custom_audience,
     ads_create_lookalike_audience, ads_estimate_audience_size, ads_get_targeting_description, ads_search_interests,
     ads_search_behaviors, ads_search_demographics, ads_search_geo_locations, ads_get_lead_forms,
-    ads_create_lead_form). arguments: that tool's arguments
+    ads_create_lead_form, ads_upload_ad_video, ads_get_video_details). arguments: that tool's arguments
     (account_id is filled in for you). Never activates anything; daily_budget is capped. Internal API only.
     """
     tenant = current_tenant()
     store = get_store()
     account = norm_account(external_id)
-    args = {"external_id": account, "tool": tool, "arguments": arguments or {}}
+    args = {"external_id": account, "tool": tool, "arguments": byads.for_audit(arguments or {})}
 
     def done(result: str, out: dict):
         store.log_audit(tenant.id, tenant.key_label, "meta_build", args, result)
@@ -274,6 +276,59 @@ def meta_send_crm_event(external_id: str, dataset_id: str, event_name: str, even
         msg = str(e)
         return done("denied" if msg.startswith(("forbidden", "Invalid")) else "error", {"error": msg})
     return done("ok", {"ok": True, **res})
+
+
+google_ads.register(write_mcp, writes_allowed)      # read only, but internal: never on the public /mcp
+
+LEADS_NOT_ENABLED = "Reading leads is not enabled on this platform."
+
+
+def _lead_read(tool: str, external_id: str, count: str, fn):
+    """Common path of the lead tools: internal API only, own switch, own account. The audit row holds a count, never an answer."""
+    tenant = current_tenant()
+    store = get_store()
+    account = norm_account(external_id)
+    args = {"external_id": account} if internal_api.ACCOUNT_RE.match(account) else {}
+
+    def done(result: str, out: dict):
+        store.log_audit(tenant.id, tenant.key_label, tool, args, result)
+        return out
+
+    if not writes_allowed.get():                       # same internal-only marker as the write tools
+        return done("denied", {"error": NOT_AVAILABLE})
+    if os.environ.get("ENABLE_LEAD_SYNC") != "1":
+        return done("denied", {"error": LEADS_NOT_ENABLED})
+    token = store.get_token(tenant.id, "meta", account)
+    if token is None:
+        return done("denied", {"error": "You do not have access to this account."})
+    try:
+        res = fn(token, account)
+    except MetaError as e:
+        msg = str(e)
+        return done("denied" if msg.startswith(("forbidden", "Invalid")) else "error", {"error": msg})
+    args[count] = len(res[count])
+    return done("ok", res)
+
+
+@write_mcp.tool()
+def meta_lead_pages(external_id: str) -> dict:
+    """Facebook Pages this ad account may use. Read-only. Needs ENABLE_LEAD_SYNC=1. Internal API only, never over MCP."""
+    return _lead_read("meta_lead_pages", external_id, "pages", lambda token, acc: {"pages": leads.list_pages(token, acc)})
+
+
+@write_mcp.tool()
+def meta_lead_forms(external_id: str, page_id: str) -> dict:
+    """Instant forms of one Page of this ad account (names and counts, no leads). Read-only. Needs ENABLE_LEAD_SYNC=1.
+    Internal API only, never over MCP."""
+    return _lead_read("meta_lead_forms", external_id, "forms", lambda token, acc: {"forms": leads.list_forms(page_id, token, acc)})
+
+
+@write_mcp.tool()
+def meta_form_leads(external_id: str, page_id: str, form_id: str, since: int, after: str | None = None, limit: int = 100) -> dict:
+    """One page of leads of one instant form, created at or after `since` (Unix seconds). Holds personal data: for the
+    app's encrypted inbox only. Read-only. Needs ENABLE_LEAD_SYNC=1. Internal API only, never over MCP."""
+    return _lead_read("meta_form_leads", external_id, "leads",
+                      lambda token, acc: leads.read_leads(page_id, form_id, since, after, limit, token, acc))
 
 
 @mcp.tool()

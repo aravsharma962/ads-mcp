@@ -9,7 +9,7 @@ import { messageOf, send } from "./send";
 type Link = { id: string; expires_at: string; period_from: string; period_to: string };
 
 /** Owner only. Makes a read-only copy of the report that a client can open without signing in. */
-export default function ShareLinks({ clientId, steps }: { clientId: string; steps: string[] }) {
+export default function ShareLinks({ clientId, steps, withGoogle = true }: { clientId: string; steps: string[]; withGoogle?: boolean }) {
   const base = `/api/clients/${clientId}/reports/links`;
   const [reload, setReload] = useState(0);
   const { data, error, loading } = useApi<{ links?: Link[] }>(base, "Could not load the links.", reload);
@@ -25,7 +25,7 @@ export default function ShareLinks({ clientId, steps }: { clientId: string; step
     try { await work(); setReload((n) => n + 1); } catch (e) { setErr(messageOf(e)); } finally { setBusy(false); }
   }
   const make = () => run(async () => {
-    const r = await send<{ path: string; link: Link }>("POST", base, { days: Number(days), next_steps: steps }, "Could not make the link.");
+    const r = await send<{ path: string; link: Link }>("POST", base, { days: Number(days), next_steps: steps, ...(withGoogle ? {} : { include_google: false }) }, "Could not make the link.");
     setMade({ id: r.link.id, url: window.location.origin + r.path });
   });
   const stop = (id: string) => run(async () => {

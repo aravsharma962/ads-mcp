@@ -12,7 +12,7 @@ const VERDICT: Record<QualityVerdict, { text: string; tone: string }> = {
   not_enough: { text: "Not enough qualified leads yet", tone: "text-gray-600" },
   no_limit: { text: "Set a limit to judge", tone: "text-gray-600" },
 };
-const SOURCE: Record<QualityRow["source"], string> = { entylo: "From ENTYLO", marks: "Marked in Leads", none: "No leads matched" };
+const SOURCE: Record<QualityRow["source"], string> = { entylo: "From ENTYLO or the lead inbox", marks: "Marked in Leads", none: "No leads matched" };
 
 export default function QualityPanel({ clientId }: { clientId: string }) {
   const [reload, setReload] = useState(0);

@@ -81,7 +81,8 @@ def _s(data: dict, key: str) -> str:
 async def accounts(request: Request, tenant: Tenant):
     store = get_store()
     if request.method == "GET":
-        return JSONResponse(await _run(store.list_connections, tenant.id))
+        rows = await _run(store.list_connections, tenant.id)
+        return JSONResponse([r for r in rows if r["platform"] == "meta"])      # callers use these for Meta calls only
     data = await _json_body(request)
     account, token = _s(data, "account"), _s(data, "token")
     if not account or not token:

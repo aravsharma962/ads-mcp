@@ -5,13 +5,12 @@ Everything here only reads ads data. Nothing changes anything in Meta.
 
 ## Set up
 1. Supabase, SQL Editor: run `supabase/migrations/015_reports.sql` (safe to run twice). Before that the Report page still works, and the new parts say what is missing.
-2. Daily summaries by themselves: in GitHub, Settings > Secrets and variables > Actions, add `DAILY_SUMMARY_URL` = `https://<your web app>/api/cron/daily-summary`. `CRON_SECRET` is the same one autopilot uses (GitHub and Vercel). A cron job is a task that runs by the clock; this one is `.github/workflows/daily-summary.yml`.
+2. Daily summaries by themselves: the `jobs` workflow writes them every morning. It uses the two GitHub secrets autopilot already has, `CRON_SECRET` and `AUTOPILOT_URL` (see docs/schedules.md).
 3. Optional, to pass summaries to ENTYLO or PerfChat: set `REPORT_WEBHOOK_MASTER_KEY` in Vercel (web project), 16 or more random characters. Without it the webhook stays off.
 
 | Name | Where | Needed for |
 |---|---|---|
 | `CRON_SECRET` | Vercel (web) and GitHub | Morning job. Without it the route answers 404. |
-| `DAILY_SUMMARY_URL` | GitHub | Morning job |
 | `REPORT_WEBHOOK_MASTER_KEY` | Vercel (web) | Outgoing webhook only |
 
 ## Who can do what

@@ -14,6 +14,7 @@ import CopyButton from "./CopyButton";
 export default function ReportView({ clientId, isOwner = false }: { clientId: string; isOwner?: boolean }) {
   const { data, error, loading } = useApi<ReportResponse>(`/api/clients/${clientId}/report`, "Could not load the report.");
   const [text, setText] = useState("");
+  const [withGoogle, setWithGoogle] = useState(true);
   const steps = useMemo(() => splitSteps(text), [text]);
   const tooMuch = steps.length > MAX_STEPS || steps.some((s) => s.length > MAX_STEP_CHARS);
 
@@ -37,7 +38,11 @@ export default function ReportView({ clientId, isOwner = false }: { clientId: st
           <CopyButton text={data.whatsapp_text} label="Copy WhatsApp text" className="min-h-[44px] rounded-md px-4 text-base font-semibold hover:bg-gray-50" />
           {isOwner && <Link href="/settings/branding" className="font-semibold underline underline-offset-4">{data.branding?.name || data.branding?.logo ? "Change logo and colour" : "Add your logo"}</Link>}
         </div>
-        <ReportDocument report={toClientReport(data, tooMuch ? [] : steps)} inApp />
+        {data.google && (
+          <label className="flex min-h-[44px] items-center gap-3 print:hidden"><input type="checkbox" checked={withGoogle} onChange={(e) => setWithGoogle(e.target.checked)} className="h-5 w-5" />Show Google Ads in this report</label>
+        )}
+        {data.google_failed && <p role="status" className="bg-marker-soft p-4 print:hidden">The Google Ads numbers could not be loaded, so they are left out of this report. Reload the page to try again.</p>}
+        <ReportDocument report={toClientReport(data, tooMuch ? [] : steps, withGoogle)} inApp />
       </div>
       <section aria-label="Your next steps" className="print:hidden">
         <label className="block text-lg font-semibold" htmlFor="report-steps">What will you do next?</label>
@@ -50,7 +55,7 @@ export default function ReportView({ clientId, isOwner = false }: { clientId: st
           <button type="button" onClick={() => setText(data.next_actions.join("\n"))} className="mt-2 font-semibold underline underline-offset-4">Use these as my steps</button>
         </div>
       </section>
-      {isOwner && <ShareLinks clientId={clientId} steps={tooMuch ? [] : steps} />}
+      {isOwner && <ShareLinks clientId={clientId} steps={tooMuch ? [] : steps} withGoogle={withGoogle} />}
     </div>
   );
 }

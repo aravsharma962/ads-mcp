@@ -195,7 +195,8 @@ def test_hub_tool_ok_foreign_denied_and_audited():
 
 
 CREATE_TOOLS = ("ads_create_campaign", "ads_create_ad_set", "ads_create_ad", "ads_create_ad_creative", "ads_upload_ad_image",
-                "ads_create_custom_audience", "ads_create_lookalike_audience", "ads_create_lead_form")
+                "ads_create_custom_audience", "ads_create_lookalike_audience", "ads_create_lead_form",
+                "ads_upload_ad_video", "ads_get_video_details")
 LOOKUPS = ("ads_search_interests", "ads_search_behaviors", "ads_search_demographics", "ads_search_geo_locations",
            "ads_estimate_audience_size")
 
@@ -261,6 +262,69 @@ def test_amounts_that_are_not_real_numbers_cannot_pass_the_cap():
     for key in ("daily_budget", "bid_amount"):
         for bad in ("nan", float("nan"), True, "inf", float("inf")):
             raises(lambda: byads.check_arguments("ads_create_campaign", {"name": "x", key: bad}, "act_111"), key)
+
+
+IDS = "11111111-1111-4111-8111-111111111111/ca000000-0000-4000-8000-000000000001/aaaaaaaa-0000-4000-8000-000000000001"
+FILE = f"https://proj.supabase.co/storage/v1/object/sign/creative-videos/{IDS}?token=LINK_SECRET_TOKEN"
+COVER = FILE.replace("creative-videos", "creative-images")
+UPLOAD = {"file_url": FILE, "name": "Walk through", "wait_ready": False}
+VIDEO_AD = {"name": "Ad", "page_id": "1000000000001", "video_id": "700000000001", "image_url": COVER, "message": "m", "headline": "h",
+            "destination": {"type": "whatsapp"}, "call_to_action_type": "WHATSAPP_MESSAGE"}
+
+
+def test_video_upload_takes_only_our_own_file_and_the_own_account():
+    os.environ["SUPABASE_URL"] = "https://proj.supabase.co"
+    _, p = call("ads_upload_ad_video", UPLOAD)
+    assert p.call_args.kwargs["json"]["params"]["arguments"] == {**UPLOAD, "account_id": "act_111"}
+    assert p.call_args.kwargs["headers"]["X-Ads-Write-Mode"] == "paused-only"
+    for bad in ({**UPLOAD, "source_instagram_media_id": "17900000000000000"}, {**UPLOAD, "title": "x"}, {**UPLOAD, "description": "x"},
+                {**UPLOAD, "wait_ready": True}, {"file_url": FILE}, {**UPLOAD, "account_id": "act_222"}):
+        raises(lambda: call("ads_upload_ad_video", bad), "forbidden")
+    for url in (None, "", 5, "http" + FILE[5:], FILE.replace("proj.supabase.co", "evil.example"), FILE.replace("proj.supabase.co", "proj.supabase.co.evil.example"),
+                FILE.replace("https://", "https://proj.supabase.co@evil.example/"), FILE.replace("https://", "https://u:p@"), FILE.replace("supabase.co/", "supabase.co:8443/"),
+                FILE.replace("creative-videos", "creative-images"), FILE.replace("/sign/", "/public/"), FILE.replace("creative-videos/", "creative-videos/../other/"),
+                FILE + "\nx", "https://proj.supabase.co/storage/v1/object/sign/creative-videos/"):
+        raises(lambda: call("ads_upload_ad_video", {**UPLOAD, "file_url": url}), "own library")
+    os.environ.pop("SUPABASE_URL")
+    raises(lambda: call("ads_upload_ad_video", UPLOAD), "own library")          # no storage set up: nothing passes
+
+
+def test_video_status_reads_the_state_and_nothing_else():
+    _, p = call("ads_get_video_details", {"video_id": "700000000001"})
+    assert p.call_args.kwargs["json"]["params"]["arguments"] == {"video_id": "700000000001", "fields": ["id", "status"]}
+    for fields in (["id", "source"], ["id", "status", "from{id}"], ["status,source"], [], None, "id,status"):
+        raises(lambda: call("ads_get_video_details", {"video_id": "700000000001", "fields": fields}), "only the processing state")
+    raises(lambda: call("ads_get_video_details", {"video_id": "700000000001", "account_id": "act_111"}), "only the processing state")
+    for bad in (None, "", "act_111", "1_2", "abc", 700000000001, "700000000001/thumbnails"):
+        raises(lambda: call("ads_get_video_details", {"video_id": bad}), "Invalid video_id")
+
+
+def test_video_creative_has_its_own_argument_list():
+    os.environ["SUPABASE_URL"] = "https://proj.supabase.co"
+    _, p = call("ads_create_ad_creative", VIDEO_AD)
+    assert p.call_args.kwargs["json"]["params"]["arguments"] == {**VIDEO_AD, "account_id": "act_111"}
+    call("ads_create_ad_creative", {k: v for k, v in VIDEO_AD.items() if k != "image_url"})      # Meta picks the cover
+    for bad in ({"cards": []}, {"object_story_id": "1_2"}, {"advantage_creative": {}}, {"dynamic_creative": {}}, {"source_instagram_media_id": "1"}):
+        raises(lambda: call("ads_create_ad_creative", {**VIDEO_AD, **bad}), "forbidden")
+    raises(lambda: call("ads_create_ad_creative", {**VIDEO_AD, "image_url": "https://cdn.example.com/a.jpg"}), "own library")
+    raises(lambda: call("ads_create_ad_creative", {**VIDEO_AD, "video_id": "x"}), "Invalid video_id")
+    call("ads_create_ad_creative", {"name": "Ad", "image_url": "https://cdn.example.com/a.jpg"})  # picture ads as before
+    os.environ.pop("SUPABASE_URL")
+
+
+def test_other_video_tools_stay_out():
+    for bad in ("ads_get_ad_videos", "ads_get_video_frames", "ads_upload_ad_videos", "ads_delete_ad_video", "ads_get_creative_details"):
+        raises(lambda: byads.call_builder(bad, {}, "t", "act_111"), "forbidden")
+
+
+def test_audit_keeps_no_working_file_link():
+    os.environ["SUPABASE_URL"] = "https://proj.supabase.co"; writes(True)
+    with patch.object(byads.requests, "post", return_value=resp(ok_reply({"id": "42"}))) as p:
+        assert internal("ads_upload_ad_video", UPLOAD)["ok"] is True
+        assert "LINK_SECRET_TOKEN" in p.call_args.kwargs["json"]["params"]["arguments"]["file_url"]
+        assert internal("ads_create_ad_creative", VIDEO_AD)["ok"] is True
+    writes(False); os.environ.pop("SUPABASE_URL")
+    assert "LINK_SECRET_TOKEN" not in json.dumps(store.audit) and "creative-videos" in json.dumps(store.audit)
 
 
 def test_people_and_form_changes_stay_out():

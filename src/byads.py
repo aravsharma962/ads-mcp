@@ -11,6 +11,7 @@ Env: BYADS_URL (https://<host>/mcp), BYADS_API_KEY, BYADS_MAX_DAILY_BUDGET_MINOR
 import json
 import os
 import re
+from urllib.parse import urlsplit
 
 import requests
 
@@ -33,6 +34,8 @@ ALLOWED_TOOLS = {
     "ads_search_geo_locations": False,
     "ads_get_lead_forms": False,
     "ads_create_lead_form": False,
+    "ads_upload_ad_video": True,
+    "ads_get_video_details": False,
 }
 # Look-ups that change nothing in Meta. ONLY these may run while ENABLE_META_WRITES is off (see hosted_app.meta_build).
 READ_ONLY_TOOLS = frozenset({
@@ -46,6 +49,13 @@ LEAD_FORM_ARGS = {
     "ads_create_lead_form": {"page_id", "name", "questions", "privacy_policy_url", "is_optimized_for_quality", "thank_you_page"},
 }
 THANK_YOU_KEYS = {"title", "body", "button_type", "button_text", "website_url"}
+# Videos. The file must come from this platform's own private storage, the builder must not wait for Meta (its wait is
+# longer than our time limit), and of a video only the processing state may be read: the id alone does not say whose it
+# is, so title, file address and owner never come back.
+VIDEO_UPLOAD_ARGS = {"account_id", "file_url", "name", "wait_ready"}
+VIDEO_STATUS_FIELDS = ["id", "status"]
+VIDEO_CREATIVE_ARGS = {"account_id", "name", "page_id", "video_id", "image_url", "message", "headline", "description",
+                       "link_url", "call_to_action_type", "destination"}
 TIMEOUT = 60
 
 
@@ -65,6 +75,46 @@ def _check_lead_form(tool: str, args: dict) -> None:
     ending = args.get("thank_you_page")
     if ending is not None and (not isinstance(ending, dict) or set(ending) - THANK_YOU_KEYS):
         raise MetaError("forbidden: this lead form option is not allowed through the builder")
+
+
+def _own_file(url, bucket: str) -> bool:
+    """True for a signed https link to one of our own buckets on this project's Supabase host."""
+    host = urlsplit(os.environ.get("SUPABASE_URL", "")).hostname
+    if not host or not isinstance(url, str) or len(url) > 3000 or re.search(r"[\s\\\x00-\x1f]", url):
+        return False
+    try:
+        u = urlsplit(url)
+        plain = u.scheme == "https" and u.hostname == host and u.port in (None, 443) and u.username is None and u.password is None
+    except ValueError:
+        return False
+    return plain and bool(re.fullmatch(rf"/storage/v1/object/sign/{bucket}/[0-9a-f-]+/[0-9a-f-]+/[0-9a-f-]+", u.path))
+
+
+def _check_video(tool: str, args: dict) -> None:
+    if tool == "ads_upload_ad_video":
+        if set(args) - VIDEO_UPLOAD_ARGS or args.get("wait_ready") is not False:
+            raise MetaError("forbidden: this video option is not allowed through the builder")
+        if not _own_file(args.get("file_url"), "creative-videos"):
+            raise MetaError("forbidden: only videos from this platform's own library can be sent")
+        return
+    if not isinstance(args.get("video_id"), str) or not re.fullmatch(r"[0-9]{5,30}", args["video_id"]):
+        raise MetaError("Invalid video_id")
+    if tool == "ads_get_video_details":
+        if set(args) - {"video_id", "fields"} or args.get("fields", VIDEO_STATUS_FIELDS) != VIDEO_STATUS_FIELDS:
+            raise MetaError("forbidden: only the processing state of a video can be read")
+        args["fields"] = list(VIDEO_STATUS_FIELDS)
+        return
+    if set(args) - VIDEO_CREATIVE_ARGS:
+        raise MetaError("forbidden: this video ad option is not allowed through the builder")
+    if "image_url" in args and not _own_file(args["image_url"], "creative-images"):
+        raise MetaError("forbidden: the cover picture must come from this platform's own library")
+
+
+def for_audit(value):
+    """A copy for the audit log. Links to our files open them for a day, so the part that opens them is left out."""
+    if isinstance(value, dict):
+        return {k: v.split("?")[0] if k in ("file_url", "image_url") and isinstance(v, str) else for_audit(v) for k, v in value.items()}
+    return [for_audit(v) for v in value] if isinstance(value, list) else value
 
 
 def _walk(value):
@@ -92,6 +142,8 @@ def check_arguments(tool: str, arguments: dict, account: str) -> dict:
         args["account_id"] = account
     if tool in LEAD_FORM_ARGS:
         _check_lead_form(tool, args)
+    if tool in ("ads_upload_ad_video", "ads_get_video_details") or (tool == "ads_create_ad_creative" and "video_id" in args):
+        _check_video(tool, args)
     cap = None
     for key, value in _walk(args):
         lk = str(key).lower()

@@ -5,8 +5,9 @@ import ConceptResultsView from "./ConceptResultsView";
 import ConceptsView from "./ConceptsView";
 import CreativeView from "./CreativeView";
 import ImagesView from "./ImagesView";
+import VideosView from "@/components/video/VideosView";
 
-const PARTS = [["concepts", "Concepts"], ["images", "Images"], ["results", "Results by concept"], ["texts", "Texts and tired ads"]] as const;
+const PARTS = [["concepts", "Concepts"], ["images", "Images"], ["videos", "Videos"], ["results", "Results by concept"], ["texts", "Texts and tired ads"]] as const;
 type Part = (typeof PARTS)[number][0];
 
 export default function CreativeStudio({ clientId, canWrite = false, canApprove = false }: { clientId: string; canWrite?: boolean; canApprove?: boolean }) {
@@ -23,6 +24,7 @@ export default function CreativeStudio({ clientId, canWrite = false, canApprove 
       </nav>
       {part === "concepts" && <ConceptsView clientId={clientId} canWrite={canWrite} likeId={likeId} onLike={setLikeId} onImage={(i) => { setIdea(i); setPart("images"); }} />}
       {part === "images" && <ImagesView clientId={clientId} canWrite={canWrite} idea={idea} />}
+      {part === "videos" && <VideosView clientId={clientId} canWrite={canWrite} />}
       {part === "results" && <ConceptResultsView clientId={clientId} canWrite={canWrite} onLike={(id) => { setLikeId(id); setPart("concepts"); }} />}
       {part === "texts" && <CreativeView clientId={clientId} canWrite={canWrite} canApprove={canApprove} />}
     </div>

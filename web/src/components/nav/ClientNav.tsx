@@ -13,7 +13,7 @@ export default function ClientNav({ clientId }: { clientId: string }) {
       <ul className="flex gap-6">
         {group.items.map((i) => (
           <li key={i.label}>
-            <NavLink href={base + i.path} exact={i.path === ""} className="block whitespace-nowrap border-b-[3px] py-2.5 text-[15px] text-gray-600 hover:text-gray-900" activeClassName="!border-black font-semibold !text-gray-900"
+            <NavLink href={base + i.path} exact={i.path === "" || i.path === "/launch"} className="block whitespace-nowrap border-b-[3px] py-2.5 text-[15px] text-gray-600 hover:text-gray-900" activeClassName="!border-black font-semibold !text-gray-900"
               idleClassName="border-transparent">{i.label}</NavLink>
           </li>
         ))}

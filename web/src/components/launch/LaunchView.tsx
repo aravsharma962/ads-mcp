@@ -8,6 +8,7 @@ import AudienceFields, { FIRST_AUDIENCE, placeText, radiusOk, splitCountries, to
 import LaunchSummary from "./LaunchSummary";
 import LeadFormStep from "./LeadFormStep";
 import ImagePicker from "@/components/creative/ImagePicker";
+import VideoPicker from "@/components/video/VideoPicker";
 import TargetPlanner from "./TargetPlanner";
 
 const DESTINATIONS = [
@@ -64,6 +65,9 @@ export default function LaunchView({ clientId, isOwner, plan, property = false, 
   const [pageId, setPageId] = useState("");
   const [imageUrl, setImageUrl] = useState("");
   const [library, setLibrary] = useState(false);
+  const [media, setMedia] = useState<"picture" | "video">("picture");
+  /** The library video, once Meta has it ready. */
+  const [videoId, setVideoId] = useState<string | null>(null);
   const [linkUrl, setLinkUrl] = useState("");
   const [message, setMessage] = useState("");
   const [headline, setHeadline] = useState("");
@@ -101,7 +105,7 @@ export default function LaunchView({ clientId, isOwner, plan, property = false, 
 
   const createAd = () => run(async () => {
     setAd(await post(clientId, {
-      step: "ad", account: acc, ad_set_id: adset?.id, name: adName, page_id: pageId.trim(), image_url: imageUrl.trim(),
+      step: "ad", account: acc, ad_set_id: adset?.id, name: adName, page_id: pageId.trim(), ...(media === "video" ? { video: videoId } : { image_url: imageUrl.trim() }),
       ...(dest === "website" ? { link_url: linkUrl.trim() } : {}), message, headline, ...(dest === "whatsapp" ? {} : { call_to_action_type: cta }),
       ...destBody, ...(dest === "form" ? { lead_form_id: form?.id } : {}), ...reachBody,
     }) as Done & { creative_id?: string });
@@ -211,7 +215,7 @@ export default function LaunchView({ clientId, isOwner, plan, property = false, 
       )}
       {adset && (
         <section aria-label="Step 3 ad" className="space-y-2 rounded border p-3">
-          <h2 className="font-medium">{dest === "form" ? "4" : "3"}. Ad (image and text)</h2>
+          <h2 className="font-medium">{dest === "form" ? "4" : "3"}. Ad ({media} and text)</h2>
           <label className="block text-sm">Ad name
             <input aria-label="Ad name" className={input} value={adName} onChange={(e) => setAdName(e.target.value)} disabled={!!ad} />
           </label>
@@ -220,12 +224,24 @@ export default function LaunchView({ clientId, isOwner, plan, property = false, 
             <input aria-label="Page ID" inputMode="numeric" className={input} value={pageId} onChange={(e) => setPageId(e.target.value)} disabled={!!ad} />
           </label>
           ) : <p className="text-sm text-gray-600">Page {pageId.trim()}, the same as in the ad set.</p>}
+          <fieldset className="text-sm" disabled={!!ad || busy}>
+            <legend className="font-semibold">What should the ad show?</legend>
+            <div className="mt-1 flex gap-6">
+              {([["picture", "Picture"], ["video", "Video"]] as const).map(([k, label]) => (
+                <label key={k} className="flex items-center gap-2 py-1">
+                  <input type="radio" name="media" checked={media === k} className="h-5 w-5 accent-[var(--color-black)]" onChange={() => { setMedia(k); setVideoId(null); }} />{label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          {media === "video" ? <VideoPicker key={acc} clientId={clientId} account={acc} locked={!!ad || busy} onReady={setVideoId} /> : <>
           <label className="block text-sm">Image link (public https)
             <input aria-label="Image URL" className={input} value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} disabled={!!ad} />
           </label>
           {!ad && (library
             ? <ImagePicker clientId={clientId} onPick={setImageUrl} />
             : <button type="button" onClick={() => setLibrary(true)} className="text-sm font-semibold underline underline-offset-4">Choose from your image library</button>)}
+          </>}
           {dest === "website" && <label className="block text-sm">Website link (https)
             <input aria-label="Website URL" className={input} value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} disabled={!!ad} />
           </label>}
@@ -242,7 +258,7 @@ export default function LaunchView({ clientId, isOwner, plan, property = false, 
           </label>}
           {ad
             ? <p role="status" className="text-sm text-emerald-800">Ad created (paused). ID {ad.id}. Review it in Meta Ads Manager, then turn it on there.</p>
-            : <button type="button" onClick={createAd} disabled={busy || !adName.trim() || !pageId.trim() || !imageUrl.trim() || (dest === "website" && !linkUrl.trim()) || (dest === "form" && !form) || housing || !message.trim() || !headline.trim()} className="rounded bg-black px-3 py-1 text-sm text-white disabled:opacity-50">
+            : <button type="button" onClick={createAd} disabled={busy || !adName.trim() || !pageId.trim() || (media === "video" ? !videoId : !imageUrl.trim()) || (dest === "website" && !linkUrl.trim()) || (dest === "form" && !form) || housing || !message.trim() || !headline.trim()} className="rounded bg-black px-3 py-1 text-sm text-white disabled:opacity-50">
                 {busy ? "Creating..." : "Create paused ad"}
               </button>}
         </section>

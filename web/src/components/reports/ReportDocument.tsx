@@ -1,4 +1,5 @@
 import { shortMoney } from "@/components/today/money";
+import { count } from "@/lib/google/words";
 import type { ClientAd, ClientReport, Pair } from "@/lib/reports/client-report";
 import { niceDay } from "@/lib/reports/daily-text";
 
@@ -80,6 +81,7 @@ export default function ReportDocument({ report: r, inApp = false }: { report: C
         {r.outcome === "no_target" && inApp && <p className="mt-2 text-gray-700 print:hidden">No target is set for this client, so the report cannot say if it was met.</p>}
       </header>
       <section aria-label="Numbers">
+        {r.google && <Sub className="mb-1 text-lg font-semibold">Meta ads</Sub>}
         <table className="w-full text-left">
           <thead className="text-sm"><tr><th className="py-2 pr-2"><span className="sr-only">Number</span></th><th className="py-2 pr-2">This period</th><th className="hidden py-2 pr-2 sm:table-cell print:table-cell">Before</th><th className="py-2">Change</th></tr></thead>
           <tbody>
@@ -94,6 +96,17 @@ export default function ReportDocument({ report: r, inApp = false }: { report: C
         </table>
         <p className="mt-2 text-sm text-gray-600">Compared with {niceDay(r.previous.from, false)} to {niceDay(r.previous.to)}.</p>
       </section>
+      {r.google && (
+        <section aria-label="Google Ads">
+          <Sub className="text-lg font-semibold">Google Ads</Sub>
+          <dl className="mt-1">
+            {[["Spend", m(r.google.spend)], ["Conversions", count(r.google.conversions)], ["Cost per conversion", m(r.google.cost)]].map(([k, v]) => (
+              <div key={k} className="flex justify-between gap-4 border-b py-2.5"><dt>{k}</dt><dd className="text-lg font-semibold">{v}</dd></div>
+            ))}
+          </dl>
+          <p className="mt-2 text-sm text-gray-600">Meta and Google may both count the same person, so their results are not added together. The headline at the top is about Meta ads.</p>
+        </section>
+      )}
       <Ads title="Best ads" ads={r.best} r={r} H={Sub} />
       <Ads title="Weakest ads" ads={r.worst} r={r} H={Sub} />
       <Lines title="What we changed" items={r.changes} H={Sub} />

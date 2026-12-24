@@ -1,4 +1,4 @@
-"""Saare saved Meta tokens ko NAYI TOKEN_ENC_KEY se dobara encrypt karta hai.
+"""Saare saved Meta aur Google tokens ko NAYI TOKEN_ENC_KEY se dobara encrypt karta hai.
 
 Pehle: nayi key TOKEN_ENC_KEY mein, purani key TOKEN_ENC_KEY_OLD mein rakho (.env ya environment).
   python scripts/rotate_tokens.py            # sirf check: kitne tokens padhe ja sakte hain (kuch likhta nahi)
@@ -28,6 +28,17 @@ def rotate_all(store, apply: bool) -> dict:
                     out["rotated"] += 1
             except Exception:        # message mein token/key kabhi nahi aata
                 out["failed"] += 1
+        try:
+            google = store.get_google_refresh(t["id"])      # None: is agency ne Google nahi joda
+            if google is not None:
+                out["connections"] += 1
+                out["readable"] += 1
+                if apply:
+                    store.save_google_refresh(t["id"], google)
+                    out["rotated"] += 1
+        except Exception:
+            out["connections"] += 1
+            out["failed"] += 1
     return out
 
 

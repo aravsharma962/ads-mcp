@@ -76,4 +76,17 @@ See also `phase-1-targets.md`, `reports.md`, `entylo-webhook.md`, `first-meta-te
 | `ENABLE_META_CAPI` | Web and hub | Lead results back to Meta. Also needs the two write switches. Leave unset for now. |
 | `REPORT_WEBHOOK_MASTER_KEY` | Web | Sending daily summaries to another tool. Optional. |
 | `IMAGE_GENERATION_ENABLED`, `AI_IMAGE_MODEL`, `AI_MONTHLY_IMAGE_CAP` | Web | AI pictures. Costs money on your OpenAI account, off unless set to `1`. |
-| `DAILY_SUMMARY_URL`, `META_FEEDBACK_URL` | GitHub secrets | The two schedules. Without them the jobs do nothing. |
+| `LEADS_ENC_KEY` | Web | Locks leads' names and phone numbers. The lead inbox is off without it. Keep a copy: without it saved leads cannot be opened. |
+| `ENABLE_LEAD_SYNC` | Hub | `1` lets the app read leads of Meta forms |
+| `TELEGRAM_BOT_TOKEN` | Web | Alerts on the phone |
+| `GOOGLE_ADS_CLIENT_ID`, `GOOGLE_ADS_CLIENT_SECRET` | Hub | Google Ads, read only |
+
+## Phase 2 (migrations 018 to 022)
+| Part | Where | Guide |
+|---|---|---|
+| Bulk ads | Create > Bulk ads | bulk-ads.md |
+| Video and Reel ads | Create > Creative > Videos, and New campaign | video-ads.md |
+| All clients, own rules, alerts | Clients; Today > Alerts | alerts.md |
+| Leads of Meta forms | Today > Lead inbox | leads-inbox.md |
+| Google Ads (read only) | Results > Google Ads | google-ads.md |
+| Schedules | GitHub Actions | schedules.md |

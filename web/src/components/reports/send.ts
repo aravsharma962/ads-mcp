@@ -1,5 +1,5 @@
 /** Sends JSON and returns the answer; throws an Error with a message that can be shown. */
-export async function send<T>(method: "POST" | "PUT" | "DELETE", url: string, body?: unknown, fallback = "Could not save this. Try again in a moment."): Promise<T> {
+export async function send<T>(method: "POST" | "PUT" | "PATCH" | "DELETE", url: string, body?: unknown, fallback = "Could not save this. Try again in a moment."): Promise<T> {
   let res: Response;
   try {
     res = await fetch(url, { method, headers: { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });

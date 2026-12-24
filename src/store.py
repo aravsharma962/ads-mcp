@@ -68,6 +68,7 @@ class InMemoryStore:
         self.client_accounts: list[dict] = []
         self.sites: list[dict] = []
         self.events: list[dict] = []
+        self.google: dict[str, str] = {}      # tenant_id -> encrypted Google refresh token
 
     def create_tenant(self, name: str, plan: str = "free") -> Tenant:
         tid = str(uuid.uuid4())
@@ -145,8 +146,28 @@ class InMemoryStore:
         self.clients.append(c)
         return dict(c)
 
-    def add_client_account(self, client_id: str, platform: str, external_id: str) -> None:
-        self.client_accounts.append({"client_id": client_id, "platform": platform, "external_id": external_id})
+    def add_client_account(self, client_id: str, platform: str, external_id: str, login_customer_id=None) -> None:
+        self.client_accounts.append({"client_id": client_id, "platform": platform, "external_id": external_id,
+                                     "login_customer_id": login_customer_id})
+
+    # --- Google Ads (own table, never ad_connections: Meta code cannot pick up a Google token) ---
+    def save_google_refresh(self, tenant_id: str, token: str) -> None:
+        self.google[tenant_id] = encrypt(token)
+
+    def get_google_refresh(self, tenant_id: str) -> str | None:
+        blob = self.google.get(tenant_id)
+        return decrypt(blob) if blob else None
+
+    def delete_google_connection(self, tenant_id: str) -> bool:
+        return self.google.pop(tenant_id, None) is not None
+
+    def google_link(self, tenant_id: str, customer_id: str) -> dict | None:
+        """The linked Google account, only when one of THIS tenant's clients has it."""
+        mine = {c["id"] for c in self.clients if c["tenant_id"] == tenant_id}
+        for a in self.client_accounts:
+            if a["client_id"] in mine and a["platform"] == "google" and a["external_id"] == customer_id:
+                return {"login_customer_id": a.get("login_customer_id")}
+        return None
 
     def add_event(self, client_id: str, session_id: str, name: str, ad_id=None, adset_id=None,
                   campaign_id=None, value=None, ts=None) -> None:
@@ -273,6 +294,35 @@ class SupabaseStore:
         rows = (self.db.table("client_accounts").select("external_id")
                 .eq("client_id", client_id).eq("platform", "meta").execute().data)
         return [r["external_id"] for r in rows]
+
+    @db_call(retry=True)
+    def save_google_refresh(self, tenant_id: str, token: str) -> None:
+        self.db.table("google_connections").upsert(
+            {"tenant_id": tenant_id, "refresh_enc": encrypt(token), "connected_at": datetime.now(timezone.utc).isoformat()},
+            on_conflict="tenant_id").execute()
+
+    @db_call(retry=True)
+    def get_google_refresh(self, tenant_id: str) -> str | None:
+        try:
+            rows = (self.db.table("google_connections").select("refresh_enc").eq("tenant_id", tenant_id)
+                    .limit(1).execute().data)
+        except Exception as e:
+            if getattr(e, "code", None) in ("42P01", "PGRST205"):      # migration 022 has not been run
+                return None
+            raise
+        return decrypt(rows[0]["refresh_enc"]) if rows else None
+
+    @db_call(retry=False)
+    def delete_google_connection(self, tenant_id: str) -> bool:
+        return bool(self.db.table("google_connections").delete().eq("tenant_id", tenant_id).execute().data)
+
+    @db_call(retry=True)
+    def google_link(self, tenant_id: str, customer_id: str) -> dict | None:
+        """The linked Google account, only when one of THIS tenant's clients has it."""
+        rows = (self.db.table("client_accounts").select("login_customer_id, clients!inner(tenant_id)")
+                .eq("platform", "google").eq("external_id", customer_id).eq("clients.tenant_id", tenant_id)
+                .limit(1).execute().data)
+        return {"login_customer_id": rows[0].get("login_customer_id")} if rows else None
 
     @db_call(retry=True)
     def events_summary(self, client_id: str, date_from: str, date_to: str, level: str) -> dict:

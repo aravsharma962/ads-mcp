@@ -5,9 +5,9 @@ import { isActivePath } from "./NavLink";
 describe("client navigation", () => {
   const items = CLIENT_NAV_GROUPS.flatMap((g) => g.items);
   it("keeps every section reachable exactly once", () => {
-    expect(items).toHaveLength(22);
-    expect(new Set(items.map((i) => i.path)).size).toBe(22);
-    expect(new Set(items.map((i) => i.label)).size).toBe(22);
+    expect(items).toHaveLength(26);
+    expect(new Set(items.map((i) => i.path)).size).toBe(26);
+    expect(new Set(items.map((i) => i.label)).size).toBe(26);
   });
   it("marks the dashboard active only on its own path", () => {
     expect(isActivePath("/clients/c1", "/clients/c1", true)).toBe(true);
@@ -24,6 +24,8 @@ describe("client navigation", () => {
     expect(title("/clients/c1")).toBe("Today");
     expect(title("/clients/c1/dashboard")).toBe("Results");
     expect(title("/clients/c1/launch")).toBe("Create");
+    expect(title("/clients/c1/launch/bulk")).toBe("Create");
+    expect(title("/clients/c1/inbox")).toBe("Today");
     expect(title("/clients/c1/targets")).toBe("Setup");
     expect(title("/clients/c1/plan")).toBe("Setup");
     expect(title(null)).toBe("Today");

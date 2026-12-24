@@ -16,11 +16,13 @@ export async function GET(_req: Request, { params }: Ctx) {
   const client = await getOwnedClient(a.db, a.ctx.tenantId, (await params).clientId);
   if (!client) return notFound();
   try {
-    const data = await loadActionsData(a, client);
     const now = new Date();
-    const touched = await loadTouched(a.db, client.id, now.getTime());
+    const [data, touched, open] = await Promise.all([
+      loadActionsData(a, client),
+      loadTouched(a.db, client.id, now.getTime()),
+      listDecisions(createServiceClient(), client.id, { statuses: ["pending", "approved", "executing"], now }),
+    ]);
     const { recommendations } = recommend({ actions: data.actions, rules: data.rules, touched, now: now.getTime() });
-    const open = await listDecisions(createServiceClient(), client.id, { statuses: ["pending", "approved", "executing"], now });
     return json(buildToday({ type: client.business_type, data, recommendations, open, writesEnabled: client.is_demo === true || writesEnabled(), demo: client.is_demo === true, now }));
   } catch (e) {
     return hubFailure(e);

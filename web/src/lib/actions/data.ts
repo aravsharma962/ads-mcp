@@ -27,9 +27,11 @@ export async function fetchPerformance(a: A, client: ClientRow, range: Window, l
     const rows = demo.rows.map((r) => normalizeRow(r, src));
     return { currency: demo.currency, tracking: false, accounts: 1, business_type: client.business_type, rows, totals: sumRows(rows, src), unattributed: null };
   }
-  const { data: accRows } = await a.db.from("client_accounts").select("external_id").eq("client_id", client.id);
+  const [{ data: accRows }, { data: site }] = await Promise.all([
+    a.db.from("client_accounts").select("external_id").eq("client_id", client.id),
+    a.db.from("sites").select("id").eq("client_id", client.id).maybeSingle(),
+  ]);
   const accounts = ((accRows ?? []) as { external_id: string }[]).map((r) => r.external_id);
-  const { data: site } = await a.db.from("sites").select("id").eq("client_id", client.id).maybeSingle();
   const tracking = !!site;
   const type = client.business_type;
   const src = { tracking, roasSource: client.roas_source, type };
@@ -93,8 +95,8 @@ export type ActionsData = {
 export async function loadActionsData(a: A & { db: SupabaseClient }, client: ClientRow): Promise<ActionsData> {
   const rules = parseActionRules(client.action_rules);
   const windows = computeWindows(rules.window_days, todayIn(client.timezone));
-  const targets = await loadTargets(a.db, client.id, client.business_type);
-  const [recent, previous] = await Promise.all([
+  const [targets, recent, previous] = await Promise.all([
+    loadTargets(a.db, client.id, client.business_type),
     fetchPerformance(a, client, windows.recent, "ad"),
     fetchPerformance(a, client, windows.previous, "ad"),
   ]);

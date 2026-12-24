@@ -4,6 +4,9 @@ import { NextResponse, type NextRequest } from "next/server";
 const PUBLIC_PATHS = ["/login", "/fonts", "/api/collect", "/t.js", "/r"];
 
 export async function middleware(request: NextRequest) {
+  const path = request.nextUrl.pathname;
+  // Every API route checks the session itself, and public paths need none, so asking here as well only adds waiting.
+  if (path.startsWith("/api/") || PUBLIC_PATHS.some((p) => path === p || path.startsWith(p + "/"))) return NextResponse.next({ request });
   let response = NextResponse.next({ request });
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL ?? "",
@@ -19,11 +22,10 @@ export async function middleware(request: NextRequest) {
       },
     },
   );
-  // Verifies the token with Supabase Auth and refreshes the session cookie.
-  const { data } = await supabase.auth.getUser();
-  const path = request.nextUrl.pathname;
-  const isPublic = PUBLIC_PATHS.some((p) => path === p || path.startsWith(p + "/"));
-  if (!data.user && !isPublic && !path.startsWith("/api/")) {
+  // Verifies the token's signature (without a call to Supabase when the project uses signing keys) and refreshes the
+  // session cookie. This only decides the redirect: pages and API routes still verify the user with Supabase Auth.
+  const { data } = await supabase.auth.getClaims();
+  if (!data) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.search = "";

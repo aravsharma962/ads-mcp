@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
@@ -42,12 +43,15 @@ export async function resolveTenantContext(
   return { userId: user.id, tenantId: m.tenantId, role: m.role };
 }
 
+/** One page load asks once, however many layouts and parts need the answer. Never shared between requests. */
+const tenantOncePerPage = cache(resolveTenantContext);
+
 /** For pages and layouts: redirects to /login when signed out. */
 export async function requireTenantContext(
   supabase?: Pick<SupabaseClient, "from" | "auth">,
 ): Promise<TenantContext> {
   const sb = supabase ?? (await createClient());
-  const ctx = await resolveTenantContext(sb);
+  const ctx = await tenantOncePerPage(sb);
   if (!ctx) redirect("/login");
   return ctx;
 }

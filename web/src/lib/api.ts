@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
@@ -41,15 +42,15 @@ export type ClientRow = {
   created_at?: string;
 };
 
-/** Tenant-scoped client lookup. A foreign or unknown id is indistinguishable: null. */
-export async function getOwnedClient(db: SupabaseClient, tenantId: string, clientId: string): Promise<ClientRow | null> {
+/** Tenant-scoped client lookup. A foreign or unknown id is indistinguishable: null. Asked once per page load. */
+export const getOwnedClient = cache(async (db: SupabaseClient, tenantId: string, clientId: string): Promise<ClientRow | null> => {
   if (!UUID_RE.test(clientId)) return null;
   const { data } = await db.from("clients").select("*").eq("id", clientId).eq("tenant_id", tenantId).maybeSingle();
   if (!data) return null;
   rememberDemo(data as ClientRow);
   // The type is read from this tenant-checked row only; a missing or unknown value means e-commerce.
   return { ...(data as ClientRow), business_type: normalizeBusinessType((data as { business_type?: unknown }).business_type) };
-}
+});
 
 export async function readJson(request: Request): Promise<unknown | undefined> {
   try {

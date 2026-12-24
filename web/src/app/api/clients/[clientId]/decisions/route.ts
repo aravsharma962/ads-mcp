@@ -28,7 +28,7 @@ export async function GET(request: Request, { params }: Ctx) {
   }
   const now = new Date();
   const decisions = await listDecisions(createServiceClient(), client.id, { statuses, now });
-  const body: DecisionsResponse = { decisions, now: now.toISOString(), writes_enabled: writesEnabled() };
+  const body: DecisionsResponse = { decisions, now: now.toISOString(), writes_enabled: client.is_demo === true || writesEnabled(), ...(client.is_demo ? { demo: true } : {}) };
   return json(body);
 }
 
@@ -42,7 +42,7 @@ export async function POST(request: Request, { params }: Ctx) {
   if (!client) return notFound();
   if (a.ctx.role !== "owner") return json({ error: "Only the agency owner can propose changes." }, 403);
   const parsed = CreateBody.safeParse(await readJson(request));
-  if (!parsed.success) return json({ error: "Send { \"ad_id\": \"...\", \"kind\": \"pause\" | \"scale\" }." }, 400);
+  if (!parsed.success) return json({ error: "Send { \"ad_id\": \"...\", \"kind\": \"pause\" | \"scale\" | \"reduce\" }." }, 400);
 
   let data;
   try {

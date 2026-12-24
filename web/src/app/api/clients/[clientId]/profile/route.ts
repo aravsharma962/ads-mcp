@@ -18,7 +18,7 @@ export async function GET(_req: Request, { params }: Ctx) {
     const [profile, history, checklist] = await Promise.all([
       getLatestProfile(a.db, a.ctx.tenantId, client.id),
       getProfileHistory(a.db, a.ctx.tenantId, client.id),
-      buildChecklist(createServiceClient(), a.ctx.tenantId, client.id),
+      buildChecklist(createServiceClient(), a.ctx.tenantId, client.id, { demo: client.is_demo === true }),
     ]);
     const body: ProfileResponse = { profile, history, checklist, can_edit: can(a.ctx.role, "edit_profile"), default_currency: client.currency };
     return json(body);

@@ -10,12 +10,12 @@ import { createServiceClient } from "@/lib/supabase/service";
 
 type Ctx = { params: Promise<{ clientId: string }> };
 
-const Body = z.object({ ad_id: z.string().min(1).max(200), action: z.enum(["scale", "pause"]) }).strict();
+const Body = z.object({ ad_id: z.string().min(1).max(200), action: z.enum(["scale", "pause", "reduce"]) }).strict();
 
 /**
  * Owner only. Turns one current dry-run recommendation into a pending Approvals item. Nothing runs here: Approvals still needs a
  * separate approval and re-checks every rule. The recommendation is recomputed on the server; the browser only names the ad
- * and the action, and a mismatch (or a hold / reduce) is a 409. A repeat click returns the existing open proposal.
+ * and the action, and a mismatch (or a hold) is a 409. A repeat click returns the existing open proposal.
  */
 export async function POST(request: Request, { params }: Ctx) {
   const blocked = assertSameOrigin(request);
@@ -27,7 +27,7 @@ export async function POST(request: Request, { params }: Ctx) {
   if (a.ctx.role !== "owner") return json({ error: "Only the agency owner can send a suggestion to Approvals." }, 403);
   const parsed = Body.safeParse(await readJson(request));
   if (!parsed.success) {
-    return json({ error: "Only scale and pause suggestions can be sent to Approvals. Send { \"ad_id\": \"...\", \"action\": \"scale\" | \"pause\" }." }, 409);
+    return json({ error: "Only pause, scale and reduce suggestions can be sent to Approvals. Send { \"ad_id\": \"...\", \"action\": \"scale\" | \"pause\" | \"reduce\" }." }, 409);
   }
 
   let data;
@@ -41,7 +41,7 @@ export async function POST(request: Request, { params }: Ctx) {
   const rec = recommend({ actions: data.actions, rules: data.rules, touched, now: now.getTime() }).recommendations.find((r) => r.ad_id === parsed.data.ad_id);
   if (!rec) return json({ error: "That ad was not found in the current data. Refresh the page and try again." }, 404);
   if (rec.action !== parsed.data.action) {
-    return json({ error: `This ad is no longer suggested for ${parsed.data.action === "pause" ? "pausing" : "scaling"}. Refresh the list.` }, 409);
+    return json({ error: `This ad is no longer suggested for ${{ pause: "pausing", scale: "scaling", reduce: "a budget cut" }[parsed.data.action]}. Refresh the list.` }, 409);
   }
   const ad = data.actions.find((x) => x.ad_id === rec.ad_id);
   if (!ad) return json({ error: "That ad was not found in the current data. Refresh the page and try again." }, 404);

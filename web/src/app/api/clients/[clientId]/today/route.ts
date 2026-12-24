@@ -21,7 +21,7 @@ export async function GET(_req: Request, { params }: Ctx) {
     const touched = await loadTouched(a.db, client.id, now.getTime());
     const { recommendations } = recommend({ actions: data.actions, rules: data.rules, touched, now: now.getTime() });
     const open = await listDecisions(createServiceClient(), client.id, { statuses: ["pending", "approved", "executing"], now });
-    return json(buildToday({ type: client.business_type, data, recommendations, open, writesEnabled: writesEnabled() }));
+    return json(buildToday({ type: client.business_type, data, recommendations, open, writesEnabled: client.is_demo === true || writesEnabled(), demo: client.is_demo === true, now }));
   } catch (e) {
     return hubFailure(e);
   }

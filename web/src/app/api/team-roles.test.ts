@@ -126,6 +126,17 @@ describe("PATCH /api/team/members/:userId", () => {
     expect(res.status).toBe(409);
     expect(roleOf(UA_OWNER2)).toBe("owner");   // put back
   });
+  it("the database's own last-owner refusal is a plain 409", async () => {
+    const orig = db.from.bind(db);
+    (db as any).from = (t: string) => {
+      const q: any = orig(t);
+      if (t === "memberships") q.update = () => { const r: any = { eq: () => r, then: (f: any) => Promise.resolve({ data: null, error: { code: "P0001", message: "last owner: the agency must keep at least one owner" } }).then(f) }; return r; };
+      return q;
+    };
+    const res = await patch(UA_OWNER2, { role: "analyst" });
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe("The agency must keep at least one owner.");
+  });
   it("a database failure is a plain 500 without detail", async () => {
     const orig = db.from.bind(db);
     (db as any).from = (t: string) => { if (t === "memberships") { const q: any = orig(t); const u = q.update.bind(q); q.update = () => { const r: any = u({}); return { eq: () => ({ eq: () => Promise.resolve({ data: null, error: { message: "pg secret detail" } }) }) }; }; return q; } return orig(t); };

@@ -44,6 +44,8 @@ export async function PATCH(request: Request, { params }: Ctx) {
       return json({ error: "The agency must keep at least one owner." }, 409);
     }
     const { error } = await svc.from("memberships").update({ role }).eq("tenant_id", a.ctx.tenantId).eq("user_id", userId);
+    // Migration 017 also checks this in the database, which settles two demotions at the same moment.
+    if (error && /last owner/i.test(error.message ?? "")) return json({ error: "The agency must keep at least one owner." }, 409);
     if (error) return json({ error: "Could not change the role. Try again." }, 500);
 
     // Two owners demoting each other at the same moment could leave nobody in charge: check again and put the role back.

@@ -10,6 +10,9 @@ export default async function AccountsPage({ params }: { params: Promise<{ clien
   const ctx = await requireTenantContext(db);
   const client = await getOwnedClient(db, ctx.tenantId, clientId);
   if (!client) notFound();
+  if (client.is_demo) {
+    return <p className="max-w-xl text-gray-700">The demo client has no ad account, so nothing here can reach Meta. To connect a real account, add a client on the Clients page and open its Accounts page.</p>;
+  }
   const { data } = await db.from("client_accounts").select("external_id").eq("client_id", client.id);
   const ids = ((data ?? []) as { external_id: string }[]).map((r) => r.external_id);
   return <AccountsManager clientId={client.id} currency={client.currency} initial={ids} canEdit={ctx.role === "owner"} />;

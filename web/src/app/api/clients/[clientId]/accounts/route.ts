@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { apiContext, getOwnedClient, json, notFound, readJson } from "@/lib/api";
 import { normAccount } from "@/lib/accounts";
+import { DEMO_ACCOUNT, DEMO_BLOCKED, isDemo } from "@/lib/demo/guard";
 import { createServiceClient } from "@/lib/supabase/service";
 import { checkAccountLimit } from "@/lib/plans/enforce";
 import { HubError, addAccount, callTool, listAccounts, removeAccount } from "@/lib/hub";
@@ -32,6 +33,8 @@ export async function GET(_req: Request, { params }: Ctx) {
   if (a instanceof Response) return a;
   const client = await getOwnedClient(a.db, a.ctx.tenantId, (await params).clientId);
   if (!client) return notFound();
+  // A stand-in, so the New campaign and Audiences forms can be looked at. Nothing accepts it.
+  if (isDemo(client)) return json({ accounts: [{ platform: "meta", external_id: DEMO_ACCOUNT }], currency: client.currency, timezone: client.timezone });
   const { data } = await a.db.from("client_accounts").select("platform, external_id").eq("client_id", client.id);
   const accounts = ((data ?? []) as { platform: string; external_id: string }[]).map((r) => ({ platform: r.platform, external_id: r.external_id }));
   return json({ accounts, currency: client.currency, timezone: client.timezone });
@@ -45,6 +48,7 @@ export async function POST(request: Request, { params }: Ctx) {
   const client = await getOwnedClient(a.db, a.ctx.tenantId, (await params).clientId);
   if (!client) return notFound();
   if (a.ctx.role !== "owner") return json({ error: "Only the agency owner can connect ad accounts." }, 403);
+  if (isDemo(client)) return json({ error: DEMO_BLOCKED }, 409);
   const parsed = AccountBody.safeParse(await readJson(request));
   if (!parsed.success) return json({ error: "Enter a valid ad account id and an access token." }, 400);
   const { account, token } = parsed.data;
@@ -127,6 +131,7 @@ export async function DELETE(request: Request, { params }: Ctx) {
   const client = await getOwnedClient(a.db, a.ctx.tenantId, (await params).clientId);
   if (!client) return notFound();
   if (a.ctx.role !== "owner") return json({ error: "Only the agency owner can remove ad accounts." }, 403);
+  if (isDemo(client)) return json({ error: DEMO_BLOCKED }, 409);
   const externalId = normAccount(new URL(request.url).searchParams.get("external_id") ?? "");
   if (!externalId) return notFound();
   const { data: row } = await a.db

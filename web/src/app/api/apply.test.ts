@@ -154,7 +154,7 @@ describe("POST apply: scale", () => {
     expect(r.status).toBe(200);
     const body = await r.json();
     expect(body).toMatchObject({ action: "scale", level: "adset", object_id: "s1", before: { daily_budget: 1000 }, after: { daily_budget: 1200 } });
-    expect(body.note).toBe("Ad set budget raised from 1,000 to 1,200 (+20%).");
+    expect(body.note).toBe("Ad set budget raised from INR 10 to INR 12 (+20%).");
     expect(writes).toHaveBeenCalledWith("meta_raise_budget", { external_id: "act_111", object_id: "s1", level: "adset", percent: 20 });
     expect(logs()[0]).toMatchObject({ action: "scale", level: "adset", object_id: "s1", status: "ok" });
   });
@@ -194,7 +194,7 @@ describe("POST apply: scale", () => {
     expect(r.status).toBe(200);
     const body = await r.json();
     expect(body).toMatchObject({ level: "campaign", object_id: "c1" });
-    expect(body.note).toMatch(/^Campaign budget raised from 5,000 to 6,000 \(\+20%\)\.$/);
+    expect(body.note).toMatch(/^Campaign budget raised from INR 50 to INR 60 \(\+20%\)\.$/);
     expect(writeCalls().map((c) => c[2].level)).toEqual(["adset", "campaign"]);
     expect(logs()).toHaveLength(1);
     expect(logs()[0]).toMatchObject({ level: "campaign", object_id: "c1", status: "ok" });

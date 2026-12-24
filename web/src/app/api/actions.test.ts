@@ -284,3 +284,15 @@ describe("leads", () => {
     expect(db.rows("lead_marks").some((m) => m.client_id === CA && m.status === "won")).toBe(false);
   });
 });
+
+describe("actions: ads to leave alone", () => {
+  it("lists an ad that was paused from here in the last 7 days as held, so Approvals does not offer it again", async () => {
+    db.rows("targets").push({ client_id: CA, metric: "cpl", min_value: null, max_value: 10 });
+    db.rows("clients").find((c) => c.id === CA)!.business_type = "lead_gen";
+    hub.callTool.mockResolvedValue({ currency: "INR", rows: [adRow({ leads: 20 }), adRow({ id: "a2", ad_id: "a2", leads: 20 })] });
+    db.rows("action_log").push({ client_id: CA, ad_id: "a1", action: "pause", status: "ok", created_at: new Date().toISOString() });
+    const b = await (await call(actionsGet, "actions")).json();
+    expect(b.actions.map((x: { verdict: string }) => x.verdict)).toEqual(["pause", "pause"]);
+    expect(b.held).toEqual(["a1"]);
+  });
+});

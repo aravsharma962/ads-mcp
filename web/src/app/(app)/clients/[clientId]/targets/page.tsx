@@ -15,7 +15,7 @@ export default async function TargetsPage({ params }: { params: Promise<{ client
   return (
     <div className="space-y-6">
       <BusinessTypeSelect clientId={client.id} value={client.business_type} canEdit={ctx.role === "owner"} />
-      <TargetsEditor key={client.business_type} clientId={client.id} businessType={client.business_type} currency={client.currency} initial={await loadTargets(db, client.id, client.business_type)} />
+      <TargetsEditor key={client.business_type} clientId={client.id} businessType={client.business_type} currency={client.currency} canEdit={ctx.role !== "analyst" && ctx.role !== "creative_editor"} initial={await loadTargets(db, client.id, client.business_type)} />
     </div>
   );
 }

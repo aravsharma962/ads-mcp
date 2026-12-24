@@ -2,6 +2,7 @@ import { json, UUID_RE } from "@/lib/api";
 import { createLimiter } from "@/lib/ratelimit";
 import { createServiceClient } from "@/lib/supabase/service";
 import { eraseEvent, insertEvent, readCappedBody } from "@/lib/revenue/store";
+import { cancelForWithdrawal, enqueueEvent } from "@/lib/revenue/meta-feedback";
 import { MAX_BODY_BYTES, deriveSecret, parseEvent, timestampOk, verifySignature } from "@/lib/revenue/webhook";
 
 /**
@@ -9,9 +10,8 @@ import { MAX_BODY_BYTES, deriveSecret, parseEvent, timestampOk, verifySignature 
  * Every authentication failure (bad signature, stale timestamp, unknown client, client switched off) returns the
  * same 401 so the endpoint cannot be used to find out which clients exist.
  *
- * Deliberately NOT built: sending these events on to Meta's Conversions API. That needs a per-event consent and
- * platform-policy check and the account's dataset id, and must never carry health or personal data. Events are
- * stored here for reporting only.
+ * Nothing is sent to Meta from here. When the owner has opted this client in, a consented event is put in a queue
+ * (see lib/revenue/meta-feedback); withdrawing consent takes it out again.
  */
 // Before the signature is checked the only thing we trust is the network address, so that is the only thing limited
 // there. A per-client limit exists too, but it is spent only by requests that proved they hold the client's secret, so
@@ -64,12 +64,18 @@ export async function POST(request: Request) {
   // No consent: acknowledge so ENTYLO does not retry, keep nothing, and erase the same event if we already hold it
   // (consent withdrawn after it was first sent). Only the exact (event_name, dedup_key) of this client is touched.
   if (!parsed.event.consent) {
+    // Stop anything still waiting for Meta first: if the erase then fails, ENTYLO retries and nothing has gone out.
+    const cancelled = await cancelForWithdrawal(svc, clientId.toLowerCase(), parsed.event);
+    if (cancelled === null) return json({ error: "Could not save the event." }, 500);
     const erased = await eraseEvent(svc, clientId.toLowerCase(), parsed.event.event_name, parsed.event.dedup_key);
     if (erased === null) return json({ error: "Could not save the event." }, 500);
     return json(erased > 0 ? { accepted: true, stored: false, erased: true } : { accepted: true, stored: false }, 202);
   }
 
   const result = await insertEvent(svc, tenantId, clientId.toLowerCase(), parsed.event);
+  // A failure here answers 500, so ENTYLO sends the event again and it is queued then (the event itself is a duplicate).
+  if ((result === "created" || result === "duplicate")
+    && !(await enqueueEvent(svc, tenantId, clientId.toLowerCase(), parsed.event, Date.now()))) return json({ error: "Could not save the event." }, 500);
   if (result === "created") return json({ ok: true }, 201);
   if (result === "duplicate") return json({ ok: true, duplicate: true }, 200);
   if (result === "conflict") return json({ error: "conflict" }, 409);

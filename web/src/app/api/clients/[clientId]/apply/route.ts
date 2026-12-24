@@ -30,6 +30,6 @@ export async function GET(_req: Request, { params }: Ctx) {
   if (a instanceof Response) return a;
   const client = await getOwnedClient(a.db, a.ctx.tenantId, (await params).clientId);
   if (!client) return notFound();
-  const body: ApplyLogResponse = await loadApplyLog(a.db, client.id);
+  const body: ApplyLogResponse = await loadApplyLog(a.db, client.id, client.is_demo === true);
   return json(body);
 }

@@ -33,6 +33,7 @@ export async function PUT(request: Request, { params }: Ctx) {
   const parsed = AutopilotBody.safeParse(await readJson(request));
   if (!parsed.success) return json({ error: parsed.error.issues[0]?.message ?? "Check the form." }, 400);
   const { confirm_live: _confirm, ...settings } = parsed.data;
+  if (settings.mode === "live" && client.is_demo) return json({ error: "The demo client cannot use live mode. Choose Dry run to see what autopilot would do." }, 409);
   if (settings.mode === "live" && !(autopilotEnabled() && writesEnabled())) {
     return json({ error: "Live mode is not available: autopilot or changes in Meta are switched off on this platform." }, 409);
   }

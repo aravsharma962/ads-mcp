@@ -18,6 +18,7 @@ export async function PATCH(request: Request, { params }: Ctx) {
   const client = await getOwnedClient(a.db, a.ctx.tenantId, (await params).clientId);
   if (!client) return notFound();
   if (a.ctx.role !== "owner") return json({ error: "Only the agency owner can change the business type." }, 403);
+  if (client.is_demo) return json({ error: "The demo client stays a lead generation client." }, 409);
   const parsed = Body.safeParse(await readJson(request));
   if (!parsed.success) return json({ error: "Choose a valid business type." }, 400);
   const type = parsed.data.business_type;

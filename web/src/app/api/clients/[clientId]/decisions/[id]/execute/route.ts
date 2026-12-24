@@ -17,7 +17,8 @@ export async function POST(request: Request, { params }: Ctx) {
   if (!client) return notFound();
   if (a.ctx.role !== "owner") return json({ error: "Only the agency owner can change ads in Meta." }, 403);
   if (!UUID_RE.test(p.id)) return json({ error: "Invalid id." }, 400);
-  if (!writesEnabled()) return json({ error: NOT_ENABLED_MESSAGE }, 409);
+  // The demo client is simulated inside this app, so it does not need the switch.
+  if (!client.is_demo && !writesEnabled()) return json({ error: NOT_ENABLED_MESSAGE }, 409);
   try {
     const r = await executeDecision(a, client, { id: p.id, now: new Date() });
     if (!r.ok) return json({ error: r.error }, r.status);

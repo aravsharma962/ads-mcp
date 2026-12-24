@@ -26,12 +26,21 @@ export type PeriodStats = {
   frequency: number | null; ctr: number | null; cost_per_result: number | null;
 };
 
+/** wasted: no result after 3x the target. warning: no result after 2x. over_far: 1.5x the target or more, with enough results to be sure. */
+export const TARGET_STATES = ["wasted", "warning", "over_far", "over_unsure", "over", "on_target", "waiting", "no_tracking"] as const;
+export type TargetState = (typeof TARGET_STATES)[number];
+export type TargetCheck = { state: TargetState; limit: number; cost: number | null; ratio: number | null; spend: number; results: number };
+
 export type AdAction = {
   ad_id: string; name: string; thumbnail_url: string | null; campaign_id: string | null; adset_id: string | null;
   verdict: Verdict; confidence: Confidence;
   reasons: string[];                     // plain English, with the real numbers
   signals: { frequency: boolean; ctr_drop: boolean; cost_rise: boolean };
   recent: PeriodStats; previous: PeriodStats;
+  /** Where the ad stands against the client's cost target. Absent when no usable target is set. */
+  target?: TargetCheck;
+  /** "target": judged on cost against the target. "trend": judged on warning signs. Autopilot live mode acts on "trend" only. */
+  basis?: "target" | "trend";
   suggestion: string;                    // e.g. "Raise budget by at most 20%, then wait 3 days."
 };
 

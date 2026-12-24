@@ -4,7 +4,7 @@ Hub is the only caller. Guards live here, not in a prompt:
 - tool allowlist (build + research only; no update/delete/activate/rules/budget-schedule tools),
 - account_id is forced to the tenant's own account,
 - connection is always `X-Ads-Write-Mode: paused-only` (byadsco then refuses anything that starts delivery),
-- status other than PAUSED is refused here too, lifetime_budget is refused, daily_budget must be <= cap.
+- status other than PAUSED is refused here too, lifetime_budget is refused, daily_budget and bid_amount must be <= cap.
 Env: BYADS_URL (https://<host>/mcp), BYADS_API_KEY, BYADS_MAX_DAILY_BUDGET_MINOR (cap, Meta minor units).
 """
 import json
@@ -67,7 +67,7 @@ def check_arguments(tool: str, arguments: dict, account: str) -> dict:
             raise MetaError("forbidden: only PAUSED is allowed; activate in the approval flow")
         if lk == "lifetime_budget" and value not in (None, "", 0):
             raise MetaError("forbidden: lifetime budgets are not allowed through the builder")
-        if lk == "daily_budget" and value not in (None, ""):
+        if lk in ("daily_budget", "bid_amount") and value not in (None, ""):
             if cap is None:
                 try:
                     cap = int(os.environ.get("BYADS_MAX_DAILY_BUDGET_MINOR", "0"))
@@ -78,9 +78,9 @@ def check_arguments(tool: str, arguments: dict, account: str) -> dict:
             try:
                 amount = float(value)
             except (TypeError, ValueError):
-                raise MetaError("Invalid daily_budget") from None
+                raise MetaError(f"Invalid {lk}") from None
             if amount <= 0 or amount > cap:
-                raise MetaError(f"forbidden: daily_budget must be between 1 and {cap} (minor units)")
+                raise MetaError(f"forbidden: {lk} must be between 1 and {cap} (minor units)")
     return args
 
 

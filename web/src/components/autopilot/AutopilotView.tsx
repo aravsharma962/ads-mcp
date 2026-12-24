@@ -58,8 +58,9 @@ function Panel({ clientId, isOwner, data }: { clientId: string; isOwner: boolean
   return (
     <div className="max-w-3xl space-y-5">
       <p className="rounded border p-3 text-sm text-gray-700">
-        Autopilot only <b>pauses</b> ads. It acts only on ads the Actions page marks <b>Pause</b> with <b>high</b> confidence, never raises budgets,
+        Autopilot only <b>pauses</b> ads. It acts only on ads the All ads page marks <b>Pause</b> with <b>high</b> confidence, never raises budgets,
         never resumes anything, and stops at the limits below. Start with a dry run: it only writes down what it would have done.
+        In Live mode, pauses based on your cost target are left out: those always wait for your approval.
       </p>
       {!data.platform_enabled && <p role="status" className="rounded bg-amber-50 p-3 text-sm text-amber-900">Autopilot is switched off for this platform, so nothing runs yet (AUTOPILOT_ENABLED).</p>}
       {!data.writes_enabled && <p role="status" className="rounded bg-amber-50 p-3 text-sm text-amber-900">Changes in Meta are switched off, so Live mode is not available yet.</p>}

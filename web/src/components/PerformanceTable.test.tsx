@@ -18,7 +18,7 @@ describe("PerformanceTable", () => {
   });
 
   it("marks cells with status classes", () => {
-    const { container } = render(<PerformanceTable rows={[base]} targets={DEFAULT_TARGETS} currency="INR" level="ad" tracking={true} />);
+    const { container } = render(<PerformanceTable rows={[base]} targets={{ ...DEFAULT_TARGETS, cpm: { min: 13, max: 14 } }} currency="INR" level="ad" tracking={true} />);
     const cell = (m: string) => container.querySelector(`td[data-metric="${m}"]`)!;
     expect(cell("ctr")).toHaveAttribute("data-status", "on_target");
     expect(cell("ctr").className).toContain("status-on_target");

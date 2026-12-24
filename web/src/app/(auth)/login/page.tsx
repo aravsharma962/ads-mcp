@@ -25,7 +25,7 @@ export default function LoginPage() {
   return (
     <main className="mx-auto mt-20 max-w-sm px-4">
       <div className="mb-5 flex items-center gap-2 font-semibold tracking-tight">
-        <span aria-hidden className="grid h-7 w-7 place-items-center rounded bg-black text-sm text-white shadow-[inset_0_-3px_0_var(--color-brass-500)]">A</span>
+        <span aria-hidden className="grid h-7 w-7 place-items-center rounded bg-marker text-sm text-rail">A</span>
         Ads Platform
       </div>
       <div className="rounded-lg border bg-white p-6">

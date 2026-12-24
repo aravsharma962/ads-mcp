@@ -63,7 +63,7 @@ describe("defaults", () => {
   it("match the agreed defaults and cover all metrics with a direction", () => {
     expect(DEFAULT_TARGETS.ctr).toEqual({ min: 3, max: null });
     expect(DEFAULT_TARGETS.cpc).toEqual({ min: null, max: 20 });
-    expect(DEFAULT_TARGETS.cpm).toEqual({ min: 13, max: 14 });
+    expect(DEFAULT_TARGETS.cpm).toEqual({ min: null, max: null });
     expect(DEFAULT_TARGETS.add_to_cart_rate).toEqual({ min: 14, max: 16 });
     expect(DEFAULT_TARGETS.conversion_rate).toEqual({ min: 10, max: 12 });
     expect(DEFAULT_TARGETS.roas).toEqual({ min: 9, max: 12 });

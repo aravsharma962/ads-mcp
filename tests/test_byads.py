@@ -126,6 +126,20 @@ def test_budget_rules():
     os.environ["BYADS_MAX_DAILY_BUDGET_MINOR"] = old
 
 
+def test_bid_amount_is_capped_like_a_budget():
+    import os as _os
+    from ads_api import MetaError as _E
+    _os.environ["BYADS_MAX_DAILY_BUDGET_MINOR"] = "500000"
+    ok = byads.check_arguments("ads_create_ad_set", {"bid_amount": 40000}, "act_111")
+    assert ok["bid_amount"] == 40000
+    for bad in (0, -5, 500001, "abc"):
+        try:
+            byads.check_arguments("ads_create_ad_set", {"bid_amount": bad}, "act_111")
+        except _E:
+            continue
+        raise AssertionError(bad)
+
+
 def test_server_errors_are_mapped_and_scrubbed():
     err = sse({"result": {"isError": True, "content": [{"type": "text", "text": "bad TOKEN_A_SECRET BUILDER_KEY_SECRET_999"}]}})
     try:

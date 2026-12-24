@@ -63,6 +63,12 @@ describe("BusinessTypeSelect", () => {
 });
 
 describe("TargetsEditor by business type", () => {
+  it("a typical figure fills the cost target but saves nothing until Save", () => {
+    render(<TargetsEditor clientId="c1" businessType="lead_gen" currency="INR" initial={defaultTargetsFor("lead_gen")} />);
+    fireEvent.click(screen.getByRole("button", { name: "Real estate, ₹900" }));
+    expect(screen.getByLabelText("Cost per lead (CPL) max")).toHaveValue("900");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
   it("shows only the metrics of the client's type", () => {
     render(<TargetsEditor clientId="c1" businessType="saas_b2b" initial={defaultTargetsFor("saas_b2b")} />);
     for (const l of ["CTR (%)", "CPC", "CPM", "Cost per signup (CPL)", "Signup rate (%)", "Demo rate (%)", "Cost per trial", "CAC"]) expect(screen.getByText(l)).toBeInTheDocument();

@@ -65,6 +65,16 @@ describe("runAutopilot", () => {
     expect((await runAutopilot(db as any)).enabled).toBe(false);
   });
 
+  it("live mode leaves cost-target pauses to a person; dry run lists them", async () => {
+    setting(CA, TA, "live");
+    state.actions[CA] = [ad("a1", { basis: "target" })];
+    expect(await runAutopilot(db as any)).toMatchObject({ clients: 1, paused: 0 });
+    expect(hub.callTool).not.toHaveBeenCalled();
+    db.rows("autopilot_settings")[0].mode = "dry_run";
+    expect(await runAutopilot(db as any)).toMatchObject({ would_pause: 1, paused: 0 });
+    expect(hub.callTool).not.toHaveBeenCalled();
+  });
+
   it("dry_run logs would_pause and never touches Meta", async () => {
     setting(CA, TA, "dry_run");
     state.actions[CA] = [ad("a1"), ad("a2", { recent: stats(300) })];

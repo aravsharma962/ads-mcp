@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ClientRow } from "@/lib/api";
 import { normAccount } from "@/lib/accounts";
 import { callTool } from "@/lib/hub";
+import { idInText } from "./id-in-text";
 
 export const AUDIENCE_NOT_ENABLED = "Creating audiences in Meta is not enabled on this platform yet.";
 const GENERIC = "Meta did not accept this. Nothing was created. Check the details and try again.";
@@ -41,7 +42,7 @@ function plainError(m: string): AudienceResult {
 /** The id Meta returned, from whatever shape the builder answered with. */
 export function audienceId(data: unknown): string | null {
   if (typeof data === "number") return /^\d{5,30}$/.test(String(data)) ? String(data) : null;
-  if (typeof data === "string") { try { return audienceId(JSON.parse(data)); } catch { return /^\d{5,30}$/.test(data.trim()) ? data.trim() : null; } }
+  if (typeof data === "string") { try { return audienceId(JSON.parse(data)); } catch { return idInText(data); } }
   if (data && typeof data === "object") {
     const o = data as Record<string, unknown>;
     for (const k of ["id", "audience_id"]) if (typeof o[k] === "string" || typeof o[k] === "number") return audienceId(o[k]);

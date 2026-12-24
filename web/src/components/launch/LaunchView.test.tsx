@@ -119,4 +119,23 @@ describe("LaunchView", () => {
     render(<LaunchView clientId="c1" isOwner />);
     await screen.findByText(/Connect a Meta ad account first/);
   });
+
+  it("with a plan: target first, and the cost goal goes with the campaign", async () => {
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (init?.method === "POST") return json({ ok: true, id: "120200000001", step: "campaign" }, 201);
+      return url.endsWith("/today") ? json({ totals: { cost: 357 } }) : json(accounts);
+    });
+    render(<LaunchView clientId="c1" isOwner plan={{ noun: "lead", target: 400, objective: "OUTCOME_LEADS" }} />);
+    fireEvent.change(await screen.findByLabelText("Daily budget"), { target: { value: "300" } });
+    expect(screen.getByRole("alert").textContent).toMatch(/at least the cost of one lead/);
+    fireEvent.change(screen.getByLabelText("Daily budget"), { target: { value: "3000" } });
+    expect(screen.getByText("About 52 leads a week")).toBeInTheDocument();
+    expect(await screen.findByText(/Realistic\. You pay ₹357 per lead now/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Campaign name"), { target: { value: "Clinic" } });
+    fireEvent.change(screen.getByLabelText("Pixel ID"), { target: { value: "1234567890" } });
+    fireEvent.click(screen.getByRole("button", { name: /create paused campaign/i }));
+    await screen.findByText(/Campaign created \(paused\)/);
+    const sent = fetchMock.mock.calls.find((c) => c[1]?.method === "POST")!;
+    expect(JSON.parse(sent[1].body)).toMatchObject({ objective: "OUTCOME_LEADS", daily_budget: 3000, cost_goal: 400 });
+  });
 });

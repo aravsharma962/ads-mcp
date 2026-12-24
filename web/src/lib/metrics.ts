@@ -46,7 +46,8 @@ export const TRACKING_ONLY_METRICS: Record<BusinessType, MetricKey[]> = {
 export const DEFAULT_TARGETS: Record<MetricKey, Band> = {
   ctr: { min: 3, max: null },
   cpc: { min: null, max: 20 },
-  cpm: { min: 13, max: 14 },
+  // No default: CPM in India runs from about 60 to 250, so one fixed number would mark almost every ad as off target.
+  cpm: { min: null, max: null },
   add_to_cart_rate: { min: 14, max: 16 },
   conversion_rate: { min: 10, max: 12 },
   roas: { min: 9, max: 12 },

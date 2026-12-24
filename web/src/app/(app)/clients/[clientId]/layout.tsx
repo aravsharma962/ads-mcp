@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireTenantContext } from "@/lib/tenant";
@@ -18,16 +17,13 @@ export default async function ClientLayout({
   const client = await getOwnedClient(db, ctx.tenantId, clientId);
   if (!client) notFound();
   return (
-    <div className="space-y-5">
-      <div>
-        <Link href="/clients" className="text-sm text-gray-500 hover:text-gray-900">&larr; All clients</Link>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight">{client.name}</h1>
-        <p className="text-sm text-gray-500">Figures in {client.currency}, dates in {client.timezone} time</p>
+    <div>
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-6">
+        <h1 className="text-lg font-semibold">{client.name}</h1>
+        <p className="text-sm text-gray-600">{client.currency}, {client.timezone.replace(/_/g, " ")} time</p>
       </div>
-      <div className="space-y-5 lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-10 lg:space-y-0">
-        <ClientNav clientId={client.id} />
-        <div className="min-w-0">{children}</div>
-      </div>
+      <ClientNav clientId={client.id} />
+      <div className="min-w-0 pt-6">{children}</div>
     </div>
   );
 }

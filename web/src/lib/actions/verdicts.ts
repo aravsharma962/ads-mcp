@@ -1,6 +1,7 @@
 import { metricLabel, statusFor, type BusinessType, type Targets } from "@/lib/metrics";
 import type { PerfRow } from "@/lib/performance";
 import type { ActionRules, AdAction, Confidence, PeriodStats, Verdict } from "./types";
+import { MIN_RESULTS_TO_JUDGE, accountCostLimit, checkCost } from "./target-check";
 
 const LABELS: Record<BusinessType, string> = { ecommerce: "purchase", lead_gen: "lead", saas_b2b: "signup" };
 export const resultLabel = (type: BusinessType): string => LABELS[type];
@@ -86,6 +87,10 @@ export function computeActions(input: {
   for (const r of input.recent) { totSpend += r.spend; totResults += resultCount(r, type); }
   const accountAvg = costOf(totSpend, totResults);
 
+  const limit = accountCostLimit({ type, targets, rows: [...input.recent, ...input.previous] });
+  // No result on any ad in two windows usually means tracking is broken, not that every ad failed.
+  const anyResults = [...input.recent, ...input.previous].some((r) => resultCount(r, type) > 0);
+
   const out: AdAction[] = input.recent.map((row) => {
     const recent = stats(row, type);
     const prevRow = prevByKey.get(keyOf(row));
@@ -163,9 +168,37 @@ export function computeActions(input: {
       }
     }
 
+    let confidence = confidenceOf(recent);
+    let basis: AdAction["basis"] = "trend";
+    const target = limit === null ? null : checkCost({ limit, recent, previous, anyResults });
+    if (target && verdict !== "too_early") {
+      const lim = money(target.limit, currency);
+      const goal = type === "ecommerce" ? `the most a sale can cost at your ROAS target (${lim})` : `your target of ${lim}`;
+      const span = target.spend > recent.spend ? " over this period and the one before" : "";
+      const flag = (v: Verdict, c: Confidence, why: string, next: string) => {
+        verdict = v; confidence = c; basis = "target"; suggestion = next;
+        reasons.splice(0, reasons.length, why, ...reasons.filter((r) => !/target/i.test(r) && !r.startsWith("No warning signs")));
+      };
+      if (target.state === "no_tracking") {
+        flag("keep_watch", "low", `No ${noun}s are recorded on any ad in this account. Check that ${noun} tracking works before judging ads.`, "Test the tracking first.");
+      } else if (target.state === "wasted") {
+        flag("pause", "high", `Spent ${money(target.spend, currency)}${span} with no ${noun}s. A pause is suggested from 3 times ${goal}.`, "Pause this ad and move its budget to a better performing ad.");
+      } else if (target.state === "over_far") {
+        flag("pause", "high", `Each ${noun} costs ${money(target.cost ?? 0, currency)}, ${fmt(target.ratio ?? 0)} times ${goal}, over ${target.results} ${noun}s.`, "Pause this ad and move its budget to a better performing ad.");
+      } else if (verdict !== "pause" && target.state === "warning") {
+        flag("keep_watch", "low", `Warning: spent ${money(target.spend, currency)}${span} with no ${noun}s yet. A pause is suggested at ${money(target.limit * 3, currency)}.`, "Watch this ad closely.");
+      } else if (target.state === "on_target" && verdict === "pause" && target.results >= MIN_RESULTS_TO_JUDGE) {
+        // Warning signs, but the ad still delivers at the target: a fresh creative is the fix, not a pause.
+        verdict = "refresh_creative";
+        suggestion = "Replace the creative (new hook, image or video) and keep the audience.";
+        reasons.push(`It still delivers within ${goal}`);
+      }
+    }
+
     return {
+      ...(target ? { target } : {}), basis,
       ad_id: keyOf(row), name: row.name, thumbnail_url: row.thumbnail_url, campaign_id: row.campaign_id, adset_id: row.adset_id,
-      verdict, confidence: confidenceOf(recent), reasons, signals, recent, previous, suggestion,
+      verdict, confidence, reasons, signals, recent, previous, suggestion,
     };
   });
 

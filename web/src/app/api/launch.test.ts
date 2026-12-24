@@ -213,3 +213,26 @@ describe("POST launch Sales and Leads", () => {
     expect(hub.callTool).not.toHaveBeenCalled();
   });
 });
+
+describe("cost goal", () => {
+  const LEADS = { ...CAMPAIGN, objective: "OUTCOME_LEADS", pixel_id: "1234567890", cost_goal: 400 };
+  const SET = { ...ADSET, objective: "OUTCOME_LEADS", pixel_id: "1234567890", cost_goal: 400 };
+  it("campaign asks for a cost cap, the ad set carries the amount in minor units, both paused", async () => {
+    expect((await post(LEADS)).status).toBe(201);
+    expect(hub.callTool.mock.calls[0][2].arguments).toMatchObject({ bid_strategy: "COST_CAP", status: "PAUSED" });
+    expect((await post(SET)).status).toBe(201);
+    expect(hub.callTool.mock.calls[1][2].arguments).toMatchObject({ bid_amount: 40000, status: "PAUSED" });
+  });
+  it("without a goal nothing about bidding is sent", async () => {
+    await post(CAMPAIGN); await post(ADSET);
+    for (const c of hub.callTool.mock.calls) expect(JSON.stringify(c[2])).not.toMatch(/bid_/);
+  });
+  it("refused for Traffic, above the daily budget, or not positive", async () => {
+    for (const bad of [{ ...CAMPAIGN, cost_goal: 100 }, { ...LEADS, cost_goal: 999999 }, { ...LEADS, cost_goal: 0 }, { ...SET, objective: "OUTCOME_TRAFFIC" }]) expect((await post(bad)).status).toBe(400);
+    expect(hub.callTool).not.toHaveBeenCalled();
+  });
+  it("understands the builder's plain-text answer", async () => {
+    hub.callTool.mockResolvedValueOnce({ data: "Campaign created successfully!\nID: 120200000077\nName: Diwali\nStatus: PAUSED" });
+    expect(await (await post(CAMPAIGN)).json()).toMatchObject({ ok: true, id: "120200000077" });
+  });
+});

@@ -21,6 +21,18 @@ const rec = (a: AdAction, action: RecAction, change_pct: number | null, hold_rea
 });
 const hold = (a: AdAction, why: string) => rec(a, "hold", null, why);
 
+/** Why an ad with no action is left alone, in terms of the client's target. */
+function targetHold(a: AdAction): string {
+  switch (a.target?.state) {
+    case "no_tracking": case "warning": return a.reasons[0] ?? "No change needed right now.";
+    case "over": return "A little over your target. That much moves up and down by itself, so wait before changing it.";
+    case "over_unsure": return `Over your target, but only ${a.target.results} results so far. It is judged on cost once it has 8.`;
+    case "waiting": return "No results yet, but it has not spent enough to judge.";
+    case "on_target": return "On target. Leave it running.";
+    default: return "No change needed right now.";
+  }
+}
+
 /**
  * Turns the Actions verdicts into scale / hold / reduce / pause proposals. Pure and dry run: it only describes
  * what could be done. Applying anything still goes through Approvals, which re-checks every rule.
@@ -47,6 +59,7 @@ export function recommend(input: { actions: AdAction[]; rules: ActionRules; touc
         if (a.confidence === "medium") return rec(a, "reduce", -REDUCE_PCT, null);
         return hold(a, "Low confidence: too little data to pause this ad.");
       case "refresh_creative":
+        if (a.target?.state === "on_target") return hold(a, "Still on target, but people are tiring of it. Prepare a new creative and leave the budget alone.");
         return a.confidence === "low" ? hold(a, "Low confidence: too little data to cut the budget.") : rec(a, "reduce", -REDUCE_PCT, null);
       case "scale":
         if (a.confidence === "low") return hold(a, "Low confidence: too little data to raise the budget.");
@@ -55,7 +68,7 @@ export function recommend(input: { actions: AdAction[]; rules: ActionRules; touc
         }
         return rec(a, "scale", MAX_SCALE_PCT, null);
       default:
-        return hold(a, "No change needed right now.");
+        return hold(a, targetHold(a));
     }
   });
 

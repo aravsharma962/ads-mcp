@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ClientRow } from "@/lib/api";
 import { normAccount } from "@/lib/accounts";
 import { callTool } from "@/lib/hub";
+import { idInText } from "./id-in-text";
 
 export const NOT_ENABLED = "Creating campaigns in Meta is not enabled on this platform yet.";
 const GENERIC = "Meta did not accept this. Nothing was created. Check the details and try again.";
@@ -39,16 +40,21 @@ const EVENT: Record<Objective, string | null> = { OUTCOME_TRAFFIC: null, OUTCOME
 const Objective = z.enum(OBJECTIVES).default("OUTCOME_TRAFFIC");
 const PixelId = z.string().trim().regex(/^\d{5,30}$/, "pixel id must be numbers only").optional();
 const needsPixel = (v: { objective: Objective; pixel_id?: string }) => EVENT[v.objective] === null || !!v.pixel_id;
+/** "Keep the average cost per result near this" (Meta: COST_CAP). In the account currency, not minor units. */
+const CostGoal = z.number().positive().max(1_000_000).optional();
+const goalNeedsEvent = (v: { objective: Objective; cost_goal?: number }) => v.cost_goal === undefined || EVENT[v.objective] !== null;
+const goalMsg = { message: "a cost goal works only with Sales and Leads", path: ["cost_goal"] };
 const pixelMsg = { message: "A pixel id is required for Sales and Leads", path: ["pixel_id"] };
 
 export const LaunchBody = z.discriminatedUnion("step", [
-  z.object({ step: z.literal("campaign"), account: Account, name: Name, daily_budget: z.number().positive().max(1_000_000), objective: Objective, pixel_id: PixelId }).refine(needsPixel, pixelMsg),
+  z.object({ step: z.literal("campaign"), account: Account, name: Name, daily_budget: z.number().positive().max(1_000_000), objective: Objective, pixel_id: PixelId, cost_goal: CostGoal }).refine(needsPixel, pixelMsg).refine(goalNeedsEvent, goalMsg)
+    .refine((v) => v.cost_goal === undefined || v.cost_goal <= v.daily_budget, { message: "the daily budget must be at least the cost goal", path: ["cost_goal"] }),
   z.object({
     step: z.literal("adset"), account: Account, campaign_id: z.string().regex(/^\d{5,30}$/), name: Name, objective: Objective, pixel_id: PixelId,
     countries: z.array(z.string().regex(/^[A-Z]{2}$/)).min(1).max(20),
     age_min: z.number().int().min(18).max(65), age_max: z.number().int().min(18).max(65),
-    gender: z.enum(["all", "male", "female"]),
-  }).refine((v) => v.age_max >= v.age_min, { message: "age_max must be at least age_min", path: ["age_max"] }).refine(needsPixel, pixelMsg),
+    gender: z.enum(["all", "male", "female"]), cost_goal: CostGoal,
+  }).refine((v) => v.age_max >= v.age_min, { message: "age_max must be at least age_min", path: ["age_max"] }).refine(needsPixel, pixelMsg).refine(goalNeedsEvent, goalMsg),
   z.object({
     step: z.literal("ad"), account: Account, ad_set_id: z.string().regex(/^\d{5,30}$/), name: Name,
     page_id: z.string().regex(/^\d{5,30}$/), image_url: HttpsUrl, link_url: HttpsUrl,
@@ -64,6 +70,7 @@ const fail = (status: number, error: string): LaunchResult => ({ status, body: {
 function plainError(m: string): LaunchResult {
   if (/not enabled/i.test(m)) return fail(409, NOT_ENABLED);
   if (/budget cap is not configured/i.test(m)) return fail(409, "A budget cap is not set up on this platform yet, so campaigns cannot be created.");
+  if (/bid_amount must be/i.test(m)) return fail(400, "That cost goal is above the platform's safety limit.");
   if (/daily_budget must be between/i.test(m)) return fail(400, "That daily budget is above the platform's safety limit.");
   if (/unreachable|rejected the platform key|not configured/i.test(m)) return fail(503, "The campaign builder is not reachable right now. Wait a minute and try again.");
   return fail(502, GENERIC);
@@ -72,7 +79,7 @@ function plainError(m: string): LaunchResult {
 /** The id Meta returned, from whatever shape the builder answered with. */
 export function extractId(data: unknown): string | null {
   if (typeof data === "number") return Number.isSafeInteger(data) && /^\d{5,30}$/.test(String(data)) ? String(data) : null;
-  if (typeof data === "string") { try { return extractId(JSON.parse(data)); } catch { return /^\d{5,30}$/.test(data.trim()) ? data.trim() : null; } }
+  if (typeof data === "string") { try { return extractId(JSON.parse(data)); } catch { return idInText(data); } }
   if (data && typeof data === "object") {
     const o = data as Record<string, unknown>;
     for (const k of ["id", "campaign_id", "adset_id", "ad_set_id"]) if (typeof o[k] === "string" || typeof o[k] === "number") return String(o[k]);
@@ -96,8 +103,10 @@ export async function launch(a: { ctx: { tenantId: string }; db: SupabaseClient 
     args = {
       name: input.name, objective: input.objective, status: "PAUSED", special_ad_categories: ["NONE"],
       daily_budget: Math.round(input.daily_budget * 100),
+      ...(input.cost_goal === undefined ? {} : { bid_strategy: "COST_CAP" }),
     };
   } else {
+    if (input.cost_goal !== undefined && !CENTS.has((client.currency ?? "").toUpperCase())) return fail(409, `Cost goals in ${client.currency || "this currency"} are not supported yet.`);
     tool = "ads_create_ad_set";
     const event = EVENT[input.objective];
     args = {
@@ -106,6 +115,7 @@ export async function launch(a: { ctx: { tenantId: string }; db: SupabaseClient 
       ...(event
         ? { optimization_goal: "OFFSITE_CONVERSIONS", promoted_object: { pixel_id: input.pixel_id, custom_event_type: event } }
         : { optimization_goal: "LINK_CLICKS" }),
+      ...(input.cost_goal === undefined ? {} : { bid_amount: Math.round(input.cost_goal * 100) }),
       targeting: {
         geo_locations: { countries: input.countries }, age_min: input.age_min, age_max: input.age_max,
         ...(input.gender === "all" ? {} : { genders: [input.gender === "male" ? 1 : 2] }),

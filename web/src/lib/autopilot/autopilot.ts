@@ -92,6 +92,8 @@ export async function runAutopilot(svc: SupabaseClient): Promise<AutopilotSummar
       const data = await loadActionsData({ ctx: { tenantId: s.tenant_id }, db: svc }, client);
       const touched = await recentlyTouched(svc, s.client_id);
       const candidates = data.actions
+        // Live mode still acts on warning signs only. Pauses based on the cost target need a person's approval for now.
+        .filter((a) => mode === "dry_run" || a.basis !== "target")
         .filter((a) => a.verdict === "pause" && a.confidence === "high" && a.recent.spend > 0 && !touched.has(a.ad_id))
         .sort((x, y) => y.recent.spend - x.recent.spend);
       if (candidates.length === 0) continue;
